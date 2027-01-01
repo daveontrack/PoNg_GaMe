@@ -1074,8 +1074,9 @@ def update(value):
     if len(ball_trail) > 14:
         ball_trail.pop(0)
     radius = BALL_SIZE / 2
-    if ball_y + radius >= HEIGHT:
-        ball_y = HEIGHT - radius
+    TOP_BOUND = HEIGHT - 70
+    if ball_y + radius >= TOP_BOUND:
+        ball_y = TOP_BOUND - radius
         ball_dy = -abs(ball_dy)
         play_wall_sound()
     if ball_y - radius <= 0:
@@ -1358,9 +1359,16 @@ def keyboard_down(key, x, y):
             if name_entry_target == 1:
                 if name_buffer.strip():
                     PLAYER1_NAME = name_buffer.strip()
+                if players_mode == "1 Player":
+                    PLAYER2_NAME = "AI"
+                    name_entry_target = 1
+                    name_buffer = ""
+                    reset_game_variables()
+                    game_state = "playing"
+                    glutPostRedisplay()
+                    return
                 name_entry_target = 2
                 name_buffer = ""
-            else:
                 if name_buffer.strip():
                     PLAYER2_NAME = name_buffer.strip()
                 reset_game_variables()
