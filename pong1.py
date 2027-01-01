@@ -657,7 +657,7 @@ def draw_game_scene():
     # Obstacle
     if obstacles_enabled:
         glColor3f(*NEON_YELLOW)
-        gap = 110
+        gap = 140
         mid = HEIGHT / 2.0
         draw_rectangle(WIDTH/2 - 8, 0, 16, mid - gap)
         draw_rectangle(WIDTH/2 - 8, mid + gap, 16, HEIGHT - (mid + gap))
@@ -859,7 +859,7 @@ def update(value):
     if obstacles_enabled:
         cx = WIDTH / 2.0
         mid = HEIGHT / 2.0
-        gap = 110
+        gap = 140
         if abs(ball_x - cx) < radius + 10:
             if not (mid - gap < ball_y < mid + gap):
                 ball_dx = -ball_dx
