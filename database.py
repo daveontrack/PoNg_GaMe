@@ -38,6 +38,40 @@ def initialize_database():
                 highest_score INTEGER NOT NULL DEFAULT 0
             )
         """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tournaments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                champion TEXT,
+                created_date TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tournament_players (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tournament_id INTEGER NOT NULL,
+                player_name TEXT NOT NULL,
+                seed INTEGER NOT NULL,
+                FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS tournament_matches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tournament_id INTEGER NOT NULL,
+                round INTEGER NOT NULL,
+                match_number INTEGER NOT NULL,
+                player1 TEXT,
+                player2 TEXT,
+                winner TEXT,
+                score1 INTEGER,
+                score2 INTEGER,
+                played_date TEXT,
+                FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
+            )
+        """)
         conn.commit()
         _migrate(conn)
         conn.commit()
@@ -370,3 +404,163 @@ def get_wins_losses_by_player():
         return labels, wins, losses
     except Exception:
         return [], [], []
+
+
+def create_tournament(name, size):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        import datetime as _dt
+        now = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("INSERT INTO tournaments (name, size, status, created_date) VALUES (?, ?, 'active', ?)", (name, size, now))
+        tid = cur.lastrowid
+        conn.commit()
+        conn.close()
+        return tid
+    except Exception:
+        return None
+
+
+def add_tournament_player(tournament_id, player_name, seed):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("INSERT INTO tournament_players (tournament_id, player_name, seed) VALUES (?, ?, ?)", (tournament_id, player_name, seed))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def get_tournaments():
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM tournaments ORDER BY created_date DESC")
+        rows = cur.fetchall()
+        conn.close()
+        result = []
+        for r in rows:
+            result.append({
+                "id": r["id"],
+                "name": r["name"],
+                "size": r["size"],
+                "status": r["status"],
+                "champion": r["champion"],
+                "date": r["created_date"],
+            })
+        return result
+    except Exception:
+        return []
+
+
+def get_tournament(tournament_id):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM tournaments WHERE id = ?", (tournament_id,))
+        r = cur.fetchone()
+        conn.close()
+        if r:
+            return {"id": r["id"], "name": r["name"], "size": r["size"], "status": r["status"], "champion": r["champion"], "date": r["created_date"]}
+    except Exception:
+        pass
+    return None
+
+
+def get_tournament_players(tournament_id):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM tournament_players WHERE tournament_id = ? ORDER BY seed", (tournament_id,))
+        rows = cur.fetchall()
+        conn.close()
+        return [{"name": r["player_name"], "seed": r["seed"]} for r in rows]
+    except Exception:
+        return []
+
+
+def create_tournament_matches(tournament_id, pairs, round_num=1):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        for i, (p1, p2) in enumerate(pairs, start=1):
+            cur.execute("INSERT INTO tournament_matches (tournament_id, round, match_number, player1, player2) VALUES (?, ?, ?, ?, ?)", (tournament_id, round_num, i, p1, p2))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def get_tournament_matches(tournament_id, round_num=None):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        if round_num is None:
+            cur.execute("SELECT * FROM tournament_matches WHERE tournament_id = ? ORDER BY round, match_number", (tournament_id,))
+        else:
+            cur.execute("SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? ORDER BY match_number", (tournament_id, round_num))
+        rows = cur.fetchall()
+        conn.close()
+        result = []
+        for r in rows:
+            result.append({
+                "id": r["id"],
+                "round": r["round"],
+                "match_number": r["match_number"],
+                "player1": r["player1"],
+                "player2": r["player2"],
+                "winner": r["winner"],
+                "score1": r["score1"],
+                "score2": r["score2"],
+                "played_date": r["played_date"],
+            })
+        return result
+    except Exception:
+        return []
+
+
+def record_tournament_match(match_id, winner, score1, score2):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        import datetime as _dt
+        now = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("UPDATE tournament_matches SET winner = ?, score1 = ?, score2 = ?, played_date = ? WHERE id = ?", (winner, score1, score2, now, match_id))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def update_tournament_status(tournament_id, status, champion=None):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("UPDATE tournaments SET status = ?, champion = ? WHERE id = ?", (status, champion, tournament_id))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def get_active_tournament_count():
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS c FROM tournaments WHERE status='active'")
+        c = cur.fetchone()["c"]
+        conn.close()
+        return c
+    except Exception:
+        return 0

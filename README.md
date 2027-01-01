@@ -1,6 +1,6 @@
 # Pong Championship
 
-A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking and a professional web dashboard.
+A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, and tournament mode.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ Open http://127.0.0.1:5000
 - Themes selectable in Settings
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
-- Match History / Leaderboard / Player Stats: Up/Down scroll, Backspace/Enter back
+- Match History / Leaderboard / Player Stats / Tournament: Up/Down or Left/Right as noted, Backspace/Enter back
 
 ## Project Structure
 
@@ -69,7 +69,7 @@ gameproject/
 ## Database
 
 - SQLite file `pong_game.db` is created next to `database.py` on first run.
-- Tables: `scores`, `players`.
+- Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`.
 - Each player has a unique ID, name, total matches, wins, losses, win percentage, and highest score.
 - Scores are saved automatically when a match ends. Duplicate saves are prevented.
 - Schema updates are applied safely without deleting existing records.
@@ -77,16 +77,25 @@ gameproject/
 
 ## Dashboard Features
 
-- Overview: total players, total matches, total wins, highest score, recent matches.
+- Overview: total players, total matches, total wins, highest score, recent matches, tournament counts.
 - Leaderboard: rankings with sort by wins, highest score, or win percentage, plus search.
 - Match History: paginated list with search and difficulty filter.
 - Player Statistics: matches, wins, losses, win %, high score.
+- Tournaments: list of tournaments, participants, matches, and champions.
 - Charts: matches over time and wins vs losses by player.
 
-## Player Statistics
+## AI Opponent
 
-- In-game: open Player Stats from the main menu.
-- Dashboard: open the Player Statistics page.
+- Choose 1 Player mode in Settings or the Mode menu item.
+- Difficulty Easy, Medium, Hard changes AI speed and accuracy.
+
+## Tournament Mode
+
+- Open Tournament from the main menu.
+- Choose size 4, 8, or 16 with Left/Right, then press Enter.
+- Register player names one by one.
+- The bracket is generated and shown. Press Enter to play the next match.
+- Winners advance automatically. The final champion is shown at the end.
 
 ## Notes
 

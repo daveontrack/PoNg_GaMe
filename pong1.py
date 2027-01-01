@@ -54,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Tournament", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
 settings_selected = 0
@@ -131,6 +131,18 @@ shake_amp = 0
 countdown_timer = 0
 countdown_value = 0
 match_saved = False
+# Tournament
+tournament_id = None
+tournament_size = 4
+tournament_players = []
+tournament_round = 1
+tournament_matches = []
+tournament_match_index = 0
+tournament_champion = None
+tournament_register_index = 0
+tournament_name = "Tournament"
+in_tournament_match = False
+tournament_current_match = None
 # Themes
 THEMES = {
     "Neon": {"P1": (0.0, 1.0, 0.5), "P2": (1.0, 0.2, 0.8), "AI": (1.0, 0.6, 0.0), "BALL": (1.0, 1.0, 1.0), "BG": (0.02, 0.02, 0.08)},
@@ -301,6 +313,95 @@ def apply_difficulty():
         ball_speed_increment = 0.25
         ball_speed_cap = 6.0
         PADDLE_SPEED = 8
+
+def start_tournament_registration():
+    global tournament_id, tournament_players, tournament_register_index, name_buffer, in_tournament_match
+    tournament_players = []
+    tournament_register_index = 0
+    name_buffer = ""
+    if DB_AVAILABLE:
+        try:
+            tournament_id = database.create_tournament(tournament_name, tournament_size)
+        except Exception:
+            tournament_id = None
+    request_state_change("tournament_register")
+    glutPostRedisplay()
+
+def confirm_tournament_player():
+    global tournament_register_index, name_buffer, tournament_players
+    name = name_buffer.strip() or ("Player " + str(tournament_register_index + 1))
+    tournament_players.append(name)
+    if DB_AVAILABLE and tournament_id is not None:
+        try:
+            database.add_tournament_player(tournament_id, name, tournament_register_index + 1)
+        except Exception:
+            pass
+    name_buffer = ""
+    tournament_register_index += 1
+    if tournament_register_index >= tournament_size:
+        # generate first round pairs
+        pairs = []
+        for i in range(0, tournament_size, 2):
+            pairs.append((tournament_players[i], tournament_players[i+1]))
+        if DB_AVAILABLE and tournament_id is not None:
+            try:
+                database.create_tournament_matches(tournament_id, pairs, 1)
+            except Exception:
+                pass
+        tournament_matches = []
+        for p1, p2 in pairs:
+            tournament_matches.append({"player1": p1, "player2": p2, "winner": None})
+        tournament_round = 1
+        tournament_match_index = 0
+        request_state_change("tournament_bracket")
+    glutPostRedisplay()
+
+def start_next_tournament_match():
+    global PLAYER1_NAME, PLAYER2_NAME, in_tournament_match, tournament_current_match
+    matches = database.get_tournament_matches(tournament_id, tournament_round) if (DB_AVAILABLE and tournament_id) else tournament_matches
+    # find next unplayed
+    next_m = None
+    for m in matches:
+        if not m["winner"]:
+            next_m = m
+            break
+    if next_m is None:
+        # round complete; generate next round
+        winners = [m["winner"] for m in matches if m["winner"]]
+        if len(winners) <= 1:
+            # tournament over
+            global tournament_champion
+            tournament_champion = winners[0] if winners else None
+            if DB_AVAILABLE and tournament_id is not None:
+                try:
+                    database.update_tournament_status(tournament_id, "completed", tournament_champion)
+                except Exception:
+                    pass
+            request_state_change("tournament_result")
+            glutPostRedisplay()
+            return
+        pairs = []
+        for i in range(0, len(winners), 2):
+            if i+1 < len(winners):
+                pairs.append((winners[i], winners[i+1]))
+        if DB_AVAILABLE and tournament_id is not None:
+            try:
+                database.create_tournament_matches(tournament_id, pairs, tournament_round + 1)
+            except Exception:
+                pass
+        tournament_round += 1
+        tournament_match_index = 0
+        request_state_change("tournament_bracket")
+        glutPostRedisplay()
+        return
+    tournament_current_match = next_m
+    PLAYER1_NAME = next_m["player1"]
+    PLAYER2_NAME = next_m["player2"]
+    in_tournament_match = True
+    reset_game_variables()
+    reset_game()
+    request_state_change("playing")
+    glutPostRedisplay()
 
 def reset_game_variables():
     global left_y, right_y, ball_x, ball_y, ball_dx, ball_dy
@@ -655,6 +756,58 @@ def draw_player_stats():
     glColor3f(*GRAY)
     draw_text_centered(60, "Backspace/Enter: back")
 
+def draw_tournament_menu():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "TOURNAMENT", big=True)
+    glColor3f(*NEON_YELLOW)
+    draw_text_centered(480, "Size: " + str(tournament_size))
+    glColor3f(*GRAY)
+    draw_text_centered(440, "Left/Right: change size (4/8/16)")
+    draw_text_centered(400, "Enter: start registration")
+    draw_text_centered(360, "Backspace: back")
+
+def draw_tournament_register():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "REGISTER PLAYERS", big=True)
+    glColor3f(*NEON_GREEN)
+    draw_text_centered(480, "Player " + str(tournament_register_index + 1) + " of " + str(tournament_size))
+    glColor3f(*WHITE)
+    label = "Name: " + name_buffer + "_"
+    draw_text_centered(420, label)
+    glColor3f(*GRAY)
+    draw_text_centered(360, "Type name, Enter to confirm")
+    # show registered
+    y = 300
+    for i, p in enumerate(tournament_players):
+        draw_text_centered(y, str(i+1) + ". " + p)
+        y -= 22
+
+def draw_tournament_bracket():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "TOURNAMENT BRACKET", big=True)
+    matches = get_tournament_matches(tournament_id, tournament_round) if (DB_AVAILABLE and tournament_id) else tournament_matches
+    y = 500
+    for m in matches:
+        p1 = m["player1"] if isinstance(m, dict) else m["player1"]
+        p2 = m["player2"]
+        w = m["winner"]
+        label = p1 + " vs " + p2
+        if w:
+            label += "  ->  " + w
+        glColor3f(*(NEON_YELLOW if (not w) else GRAY))
+        draw_text_centered(y, label)
+        y -= 28
+    glColor3f(*GRAY)
+    draw_text_centered(120, "Enter: play next match   Backspace: menu")
+
+def draw_tournament_result():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "TOURNAMENT CHAMPION", big=True)
+    glColor3f(*NEON_YELLOW)
+    draw_text_centered(420, str(tournament_champion) if tournament_champion else "")
+    glColor3f(*GRAY)
+    draw_text_centered(320, "Press Enter or Backspace to return to menu")
+
 def read_match_history_lines():
     global history_items
     if not os.path.isfile(MATCH_HISTORY_FILE):
@@ -990,7 +1143,7 @@ def update(value):
 
 def on_game_over():
     global shake_timer, shake_amp, total_matches, p1_wins, p2_wins
-    global match_saved, high_score
+    global match_saved, high_score, in_tournament_match, tournament_current_match
     shake_timer = 40
     shake_amp = 10
     spawn_confetti()
@@ -1018,6 +1171,20 @@ def on_game_over():
             high_score = database.get_high_score()
         except Exception:
             pass
+    if in_tournament_match and tournament_current_match is not None:
+        in_tournament_match = False
+        mid = tournament_current_match["id"] if isinstance(tournament_current_match, dict) else None
+        w = winner
+        s1 = player1_score
+        s2 = player2_score
+        if DB_AVAILABLE and mid is not None:
+            try:
+                database.record_tournament_match(mid, w, s1, s2)
+            except Exception:
+                pass
+        tournament_current_match = None
+        # go to bracket after short delay? immediate
+        request_state_change("tournament_bracket")
 
 def update_high_score():
     global high_score, new_high_score
@@ -1181,7 +1348,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -1209,6 +1376,8 @@ def keyboard_down(key, x, y):
             elif menu_selected == 6:
                 request_state_change("player_stats")
             elif menu_selected == 7:
+                request_state_change("tournament_menu")
+            elif menu_selected == 8:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -1243,6 +1412,26 @@ def keyboard_down(key, x, y):
         elif game_state == "leaderboard":
             request_state_change("menu")
         elif game_state == "player_stats":
+            request_state_change("menu")
+        elif game_state == "tournament_menu":
+            if key in (b'\r', b'\n'):
+                start_tournament_registration()
+            elif key == b'\x1b':
+                request_state_change("menu")
+        elif game_state == "tournament_register":
+            if key == b'\x08':
+                name_buffer = name_buffer[:-1]
+            elif key in (b'\r', b'\n'):
+                confirm_tournament_player()
+            else:
+                if len(key) == 1 and key.isalnum() and len(name_buffer) < 16:
+                    name_buffer += key.decode("ascii", "ignore")
+        elif game_state == "tournament_bracket":
+            if key in (b'\r', b'\n'):
+                start_next_tournament_match()
+            elif key == b'\x1b':
+                request_state_change("menu")
+        elif game_state == "tournament_result":
             request_state_change("menu")
         elif game_state == "paused":
             if pause_selected == 0:
@@ -1286,7 +1475,7 @@ def keyboard_up(key, x, y):
 
 def special_down(key, x, y):
     global menu_selected, settings_selected, pause_selected, difficulty, WINNING_SCORE
-    global history_scroll, players_mode, obstacles_enabled, powerups_enabled
+    global history_scroll, players_mode, obstacles_enabled, powerups_enabled, tournament_size
     if game_state == "menu":
         if key == GLUT_KEY_UP:
             menu_selected = (menu_selected - 1) % len(menu_items)
@@ -1357,6 +1546,18 @@ def special_down(key, x, y):
             history_scroll = max(0, history_scroll - 1)
         elif key == GLUT_KEY_DOWN:
             history_scroll += 1
+    elif game_state == "tournament_menu":
+        global tournament_size
+        if key == GLUT_KEY_LEFT:
+            if tournament_size == 8:
+                tournament_size = 4
+            elif tournament_size == 16:
+                tournament_size = 8
+        elif key == GLUT_KEY_RIGHT:
+            if tournament_size == 4:
+                tournament_size = 8
+            elif tournament_size == 8:
+                tournament_size = 16
     special_keys.add(key)
     glutPostRedisplay()
 
@@ -1371,7 +1572,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -1385,6 +1586,14 @@ def display():
         draw_leaderboard()
     elif game_state == "player_stats":
         draw_player_stats()
+    elif game_state == "tournament_menu":
+        draw_tournament_menu()
+    elif game_state == "tournament_register":
+        draw_tournament_register()
+    elif game_state == "tournament_bracket":
+        draw_tournament_bracket()
+    elif game_state == "tournament_result":
+        draw_tournament_result()
     elif game_state == "name_entry":
         draw_name_entry()
     else:

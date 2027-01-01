@@ -48,6 +48,7 @@ SIDEBAR = """
   <a href="/leaderboard" class="{active_leaderboard}">Leaderboard</a>
   <a href="/history" class="{active_history}">Match History</a>
   <a href="/players" class="{active_players}">Player Stats</a>
+  <a href="/tournaments" class="{active_tournaments}">Tournaments</a>
 </div>
 """
 
@@ -61,6 +62,7 @@ def layout(page, title, body):
         active_leaderboard="active" if page=="leaderboard" else "",
         active_history="active" if page=="history" else "",
         active_players="active" if page=="players" else "",
+        active_tournaments="active" if page=="tournaments" else "",
     )
     return render_template_string("""
 <!doctype html><html><head><meta charset="utf-8"><title>""" + title + """</title>
@@ -76,6 +78,10 @@ def overview():
     import database
     database.initialize_database()
     stats = database.get_overview_stats()
+    tournaments = database.get_tournaments()
+    total_t = len(tournaments)
+    active_t = sum(1 for t in tournaments if t["status"] == "active")
+    completed_t = sum(1 for t in tournaments if t["status"] == "completed")
     labels, data = database.get_matches_over_time()
     plabels, pwins, plosses = database.get_wins_losses_by_player()
     cards = (
@@ -84,8 +90,11 @@ def overview():
         '<div class="card"><div class="label">Total Matches</div><div class="value">%d</div></div>'
         '<div class="card"><div class="label">Total Wins</div><div class="value">%d</div></div>'
         '<div class="card"><div class="label">Highest Score</div><div class="value">%d</div></div>'
+        '<div class="card"><div class="label">Total Tournaments</div><div class="value">%d</div></div>'
+        '<div class="card"><div class="label">Active Tournaments</div><div class="value">%d</div></div>'
+        '<div class="card"><div class="label">Completed Tournaments</div><div class="value">%d</div></div>'
         '</div>'
-    ) % (stats["total_players"], stats["total_matches"], stats["total_wins"], stats["highest_score"])
+    ) % (stats["total_players"], stats["total_matches"], stats["total_wins"], stats["highest_score"], total_t, active_t, completed_t)
     recent_rows = ""
     for r in stats["recent"]:
         recent_rows += "<tr><td>%s</td><td>%d</td><td>%s</td><td>%d</td><td>%s</td><td>%s</td></tr>" % (
@@ -185,6 +194,30 @@ def players_page():
         '%s</table></div>'
     ) % tr
     return layout("players", "Player Statistics", body)
+
+@app.route("/tournaments")
+def tournaments_page():
+    import database
+    database.initialize_database()
+    tournaments = database.get_tournaments()
+    body = '<div class="section"><h3>Tournaments</h3>'
+    for t in tournaments:
+        players = database.get_tournament_players(t["id"])
+        matches = database.get_tournament_matches(t["id"])
+        body += '<div class="card" style="margin-bottom:12px;"><b>%s</b> (size %d, %s)' % (t["name"], t["size"], t["status"])
+        if t["champion"]:
+            body += ' - Champion: %s' % t["champion"]
+        body += '<br>Players: %s<br>' % ", ".join(p["name"] for p in players)
+        body += '<table><tr><th>Round</th><th>Match</th><th>P1</th><th>P2</th><th>Winner</th><th>Score</th></tr>'
+        for m in matches:
+            body += '<tr><td>%d</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s-%s</td></tr>' % (
+                m["round"], m["match_number"], m["player1"], m["player2"], m["winner"] or "", 
+                str(m["score1"]) if m["score1"] is not None else "", str(m["score2"]) if m["score2"] is not None else "")
+        body += '</table></div>'
+    if not tournaments:
+        body += '<p>No tournaments yet.</p>'
+    body += '</div>'
+    return layout("tournaments", "Tournaments", body)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)
