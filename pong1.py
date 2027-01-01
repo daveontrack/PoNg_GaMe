@@ -18,6 +18,7 @@ except Exception:
 
 from OpenGL.GL import *
 from OpenGL.GLUT import *
+from OpenGL.GLU import *
 
 try:
     import pygame
@@ -871,6 +872,39 @@ def draw_cg_demo():
     draw_text_centered(560, mode.upper(), big=True)
     glColor3f(*GRAY)
     draw_text_centered(520, "Left/Right: change mode   Backspace: back")
+    # Window-to-Viewport demo
+    if mode == "Window-to-Viewport":
+        glViewport(0, 0, WIDTH//2, HEIGHT)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        glOrtho(-4, 4, -4, 4, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        glColor3f(*NEON_GREEN)
+        glutWireCube(2.0)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+        glViewport(WIDTH//2, 0, WIDTH//2, HEIGHT)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        glOrtho(-4, 4, -4, 4, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        glColor3f(*NEON_ORANGE)
+        glutWireSphere(1.5, 16, 16)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+        glViewport(0, 0, WIDTH, HEIGHT)
+        glColor3f(*GRAY)
+        draw_text(40, 120, "glViewport splits the display region")
     # 2D transformations demo
     if mode == "Transformations":
         glPushMatrix()
@@ -885,20 +919,36 @@ def draw_cg_demo():
         glColor3f(*GRAY)
         draw_text_centered(120, "Arrows: translate  R: rotate  +/-: scale")
     elif mode == "Viewing Pipeline":
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluPerspective(45, WIDTH/float(HEIGHT), 0.1, 100.0)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        gluLookAt(gd.cam_x, gd.cam_y, gd.cam_z, gd.look_x, gd.look_y, gd.look_z, 0, 1, 0)
+        glRotatef(gd.anim_angle, 0, 1, 0)
         glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "Modelview: glMatrixMode(GL_MODELVIEW)")
-        draw_text(40, 450, "Projection: glMatrixMode(GL_PROJECTION)")
-        draw_text(40, 420, "Viewport: glViewport")
-        draw_text(40, 390, "Camera: gluLookAt")
-        draw_text(40, 360, "Camera pos: " + str(gd.cam_x) + "," + str(gd.cam_y) + "," + str(gd.cam_z))
+        glutWireTeapot(1.5)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+        glColor3f(*NEON_GREEN)
+        draw_text(40, 480, "Modelview / Projection / Viewport")
+        draw_text(40, 450, "Camera: gluLookAt")
+        draw_text(40, 420, "Pos: " + str(round(gd.cam_x,1)) + "," + str(round(gd.cam_y,1)) + "," + str(round(gd.cam_z,1)))
+        glColor3f(*GRAY)
+        draw_text(40, 120, "Arrows: move camera  W/S: zoom")
     elif mode == "Clipping Algorithms":
-        # draw clip window
+        xmin, ymin, xmax, ymax = gd.clip_xmin, gd.clip_ymin, gd.clip_xmax, gd.clip_ymax
+        # clip window
         glColor3f(*NEON_YELLOW)
         glBegin(GL_LINE_LOOP)
-        glVertex2f(WIDTH/2 + gd.clip_xmin*50, HEIGHT/2 + gd.clip_ymin*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmax*50, HEIGHT/2 + gd.clip_ymin*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmax*50, HEIGHT/2 + gd.clip_ymax*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmin*50, HEIGHT/2 + gd.clip_ymax*50)
+        glVertex2f(WIDTH/2 + xmin*50, HEIGHT/2 + ymin*50)
+        glVertex2f(WIDTH/2 + xmax*50, HEIGHT/2 + ymin*50)
+        glVertex2f(WIDTH/2 + xmax*50, HEIGHT/2 + ymax*50)
+        glVertex2f(WIDTH/2 + xmin*50, HEIGHT/2 + ymax*50)
         glEnd()
         # original line
         glColor3f(*NEON_MAGENTA)
@@ -906,30 +956,80 @@ def draw_cg_demo():
         glVertex2f(WIDTH/2 + gd.clip_line[0][0]*50, HEIGHT/2 + gd.clip_line[0][1]*50)
         glVertex2f(WIDTH/2 + gd.clip_line[1][0]*50, HEIGHT/2 + gd.clip_line[1][1]*50)
         glEnd()
+        # clipped line
+        res = gd.cohen_sutherland_clip(gd.clip_line[0], gd.clip_line[1], xmin, ymin, xmax, ymax)
+        if res:
+            glColor3f(*NEON_GREEN)
+            glBegin(GL_LINES)
+            glVertex2f(WIDTH/2 + res[0][0]*50, HEIGHT/2 + res[0][1]*50)
+            glVertex2f(WIDTH/2 + res[1][0]*50, HEIGHT/2 + res[1][1]*50)
+            glEnd()
+        # region codes
+        c1 = gd.region_code(gd.clip_line[0][0], gd.clip_line[0][1], xmin, ymin, xmax, ymax)
+        c2 = gd.region_code(gd.clip_line[1][0], gd.clip_line[1][1], xmin, ymin, xmax, ymax)
         glColor3f(*GRAY)
-        draw_text(40, 120, "Cohen-Sutherland: region codes and clipped segment")
+        draw_text(40, 120, "Region code P1: " + str(c1) + "  P2: " + str(c2))
+        draw_text(40, 95, "Cohen-Sutherland: accept/reject/clip")
     elif mode == "Projection":
         glColor3f(*NEON_GREEN)
         draw_text(40, 480, "0: Orthographic  1: Perspective  2: Oblique (simulated)")
         draw_text(40, 450, "Current: " + str(gd.proj_mode))
-        # simple shape
+        # 3D view
+        glMatrixMode(GL_PROJECTION)
         glPushMatrix()
-        glTranslatef(WIDTH/2, HEIGHT/2, 0)
-        glRotatef(gd.anim_angle, 0, 0, 1)
+        glLoadIdentity()
+        if gd.proj_mode == 1:
+            gluPerspective(45, WIDTH/float(HEIGHT), 0.1, 100.0)
+        elif gd.proj_mode == 2:
+            glFrustum(-2, 2, -2, 2, 1, 100)
+        else:
+            glOrtho(-4, 4, -4, 4, 0.1, 100)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        glTranslatef(0, 0, -6)
+        glRotatef(gd.anim_angle, 1, 1, 0)
         glColor3f(*NEON_ORANGE)
-        glBegin(GL_TRIANGLES)
-        glVertex2f(0, 60); glVertex2f(-50, -40); glVertex2f(50, -40)
-        glEnd()
+        glutWireCube(2.0)
         glPopMatrix()
-    elif mode == "3D Objects":
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+    elif mode in ("3D Objects", "Wireframe and Solid", "Lighting and Attenuation"):
+        # switch to 3D perspective
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluPerspective(45, WIDTH/float(HEIGHT), 0.1, 100.0)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        glTranslatef(0, 0, -6)
+        glRotatef(gd.anim_angle, 1, 1, 0)
+        if mode == "Lighting and Attenuation" and gd.light_enabled:
+            glEnable(GL_LIGHTING)
+            glEnable(GL_LIGHT0)
+            glEnable(GL_COLOR_MATERIAL)
+            glLightfv(GL_LIGHT0, GL_POSITION, (1, 1, 2, 0))
+        if gd.render_mode == "wire":
+            glutWireCube(2.0)
+            glutWireSphere(1.2, 16, 16)
+        else:
+            glutSolidCube(2.0)
+            glutSolidSphere(1.2, 16, 16)
+        glDisable(GL_LIGHTING)
+        glDisable(GL_LIGHT0)
+        glDisable(GL_COLOR_MATERIAL)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
         glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "3D objects: Cube, Tetrahedron, Octahedron, Dodecahedron, Icosahedron")
-        draw_text(40, 450, "Quadrics: Sphere, Cylinder")
-        draw_text(40, 420, "Rendering: Wireframe / Solid")
-    elif mode == "Lighting and Attenuation":
-        glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "Point, directional, and spotlight sources")
-        draw_text(40, 450, "Ambient, diffuse, specular; radial/angular attenuation")
+        draw_text(40, 480, "Objects: Cube, Sphere (octahedron/dodecahedron/icosahedron available)")
+        draw_text(40, 450, "Rendering: " + gd.render_mode)
+        draw_text(40, 420, "Lighting: " + ("ON" if gd.light_enabled else "OFF"))
+        glColor3f(*GRAY)
+        draw_text(40, 120, "T: toggle wire/solid  L: toggle lighting")
     elif mode == "Animation and Double Buffering":
         glPushMatrix()
         glTranslatef(WIDTH/2, HEIGHT/2, 0)
@@ -2072,6 +2172,24 @@ def keyboard_down(key, x, y):
                     gd.ty += 10
                 elif key in (b"s", b"S"):
                     gd.ty -= 10
+                elif key in (b"t", b"T"):
+                    gd.render_mode = "wire" if gd.render_mode == "solid" else "solid"
+                elif key in (b"l", b"L"):
+                    gd.light_enabled = not gd.light_enabled
+                elif key in (b"0",):
+                    gd.proj_mode = 0
+                elif key in (b"1",):
+                    gd.proj_mode = 1
+                elif key in (b"2",):
+                    gd.proj_mode = 2
+                elif key in (b"a", b"A"):
+                    gd.cam_x -= 0.5
+                elif key in (b"d", b"D"):
+                    gd.cam_x += 0.5
+                elif key in (b"w", b"W"):
+                    gd.cam_z -= 0.5
+                elif key in (b"s", b"S"):
+                    gd.cam_z += 0.5
         elif game_state == "audio_settings":
             global audio_selected
             if audio_selected == 2:
@@ -2335,9 +2453,9 @@ def special_up(key, x, y):
 
 def display():
     global shake_timer
-    glClear(GL_COLOR_BUFFER_BIT)
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glClearColor(*DARK, 1.0)
-    glClear(GL_COLOR_BUFFER_BIT)
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
@@ -2437,7 +2555,7 @@ def main():
     load_high_score()
     load_stats()
     glutInit(sys.argv)
-    glutInitDisplayMode(GLUT_RGB | GLUT_DOUBLE)
+    glutInitDisplayMode(GLUT_RGB | GLUT_DOUBLE | GLUT_DEPTH)
     glutInitWindowSize(WIDTH, HEIGHT)
     glutInitWindowPosition(100, 100)
     glutCreateWindow(b"PONG CHAMPIONSHIP")
@@ -2449,6 +2567,7 @@ def main():
     glLoadIdentity()
     glEnable(GL_BLEND)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glEnable(GL_DEPTH_TEST)
     glutDisplayFunc(display)
     glutKeyboardFunc(keyboard_down)
     glutKeyboardUpFunc(keyboard_up)
