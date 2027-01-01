@@ -1,0 +1,81 @@
+# Pong Championship
+
+A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking.
+
+## Requirements
+
+- Python 3.x (tested with 3.15)
+- Virtual environment with dependencies installed
+
+## Installation
+
+```bash
+python -m venv venv
+# Windows
+venv\Scripts\python.exe -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce
+# Linux/macOS
+venv/bin/python -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce
+```
+
+## Run
+
+```bash
+# Windows
+venv\Scripts\python.exe pong1.py
+# Linux/macOS
+venv/bin/python pong1.py
+```
+
+## Controls
+
+- Main menu: Up/Down navigate, Enter select, Backspace back, Esc exit
+- Game: W/S move Player 1, Up/Down (or Page Up/Down) move Player 2
+- Pause: SPACE or P
+- Restart: R (from menu, paused, or game over)
+- Music: M toggle, +/- volume
+- Sound effects: Shift+S toggle, [ and ] volume
+- After each point: 3-2-1 countdown before play resumes
+- Name entry: type name, Enter confirm, Backspace delete
+- Settings: Up/Down select, Left/Right change value, Enter toggle
+- Match History / Leaderboard: Up/Down scroll, Backspace/Enter back
+
+## Project Structure
+
+```
+gameproject/
+  venv/
+  pong1.py
+  database.py
+  pong_game.db   (created automatically)
+  assets/
+    background.mp3
+    paddle_hit.wav
+    wall_hit.wav
+    score.wav
+    victory.wav
+    countdown_beep.wav
+  README.md
+```
+
+## Database Viewer
+
+Run the read-only web dashboard:
+
+```bash
+venv\Scripts\python.exe db_viewer.py
+```
+
+Open http://127.0.0.1:5000
+
+## Database
+
+- SQLite file `pong_game.db` is created next to `database.py` on first run.
+- Tables: `scores`, `players`.
+- Scores are saved automatically when a match ends.
+- Missing or corrupted database is recreated automatically.
+
+## Notes
+
+- Replace assets/background.mp3 with a real MP3 for background music. The game falls back to background.wav if MP3 is missing or invalid.
+- Missing or corrupted save files are handled gracefully and reset to defaults.
+"

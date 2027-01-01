@@ -1,0 +1,1247 @@
+import sys
+import os
+import atexit
+import random
+import json
+import datetime
+import math
+try:
+    import database
+    DB_AVAILABLE = True
+except Exception:
+    database = None
+    DB_AVAILABLE = False
+
+from OpenGL.GL import *
+from OpenGL.GLUT import *
+
+try:
+    import pygame
+    PYGAME_AVAILABLE = True
+except ImportError:
+    PYGAME_AVAILABLE = False
+
+WIDTH = 800
+HEIGHT = 600
+PADDLE_WIDTH = 15
+PADDLE_HEIGHT = 100
+BALL_SIZE = 16
+FRAME_DELAY = 20
+WINNING_SCORE = 5
+
+PLAYER1_NAME = "Player 1"
+PLAYER2_NAME = "Player 2"
+
+left_x = 30
+left_y = 250
+right_x = 755
+right_y = 250
+ball_x = 400
+ball_y = 300
+ball_dx = 2
+ball_dy = 1
+player1_score = 0
+player2_score = 0
+game_state = "menu"
+winner = ""
+keys = set()
+special_keys = set()
+
+difficulty = "Medium"
+ball_speed_mult = 1.0
+ball_speed_increment = 0.25
+ball_speed_cap = 6.0
+PADDLE_SPEED = 8
+players_mode = "2 Players"
+
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Exit"]
+menu_selected = 0
+settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Music", "Back"]
+settings_selected = 0
+pause_items = ["Resume", "Main Menu"]
+pause_selected = 0
+history_items = []
+history_scroll = 0
+
+transition_state = "none"
+transition_alpha = 0.0
+pending_state = None
+TRANSITION_SPEED = 0.12
+anim_time = 0
+
+stars = []
+
+def init_stars():
+    global stars
+    stars = [(random.randrange(WIDTH), random.randrange(HEIGHT), random.uniform(0.5, 2.0)) for _ in range(70)]
+
+def update_stars():
+    global stars
+    new = []
+    for x, y, s in stars:
+        y -= s
+        if y < 0:
+            y = HEIGHT
+            x = random.randrange(WIDTH)
+        new.append((x, y, s))
+    stars = new
+
+def draw_stars():
+    glColor3f(0.25, 0.25, 0.55)
+    glPointSize(2)
+    glBegin(GL_POINTS)
+    for x, y, s in stars:
+        glVertex2f(x, y)
+    glEnd()
+    glPointSize(1)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+HIGH_SCORE_FILE = os.path.join(BASE_DIR, "highscore.txt")
+SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
+STATS_FILE = os.path.join(BASE_DIR, "stats.json")
+MATCH_HISTORY_FILE = os.path.join(BASE_DIR, "match_history.txt")
+
+music_volume = 0.30
+sound_volume = 0.70
+music_enabled = True
+sound_enabled = True
+mixer_initialized = False
+music_loaded = False
+paddle_hit_sound = None
+wall_hit_sound = None
+score_sound = None
+victory_sound = None
+countdown_beep_sound = None
+
+high_score = 0
+new_high_score = False
+
+total_matches = 0
+p1_wins = 0
+p2_wins = 0
+
+name_entry_target = 1
+name_buffer = ""
+
+ball_trail = []
+particles = []
+shake_timer = 0
+shake_amp = 0
+countdown_timer = 0
+countdown_value = 0
+match_saved = False
+
+def initialize_audio():
+    global mixer_initialized, music_loaded
+    global paddle_hit_sound, wall_hit_sound, score_sound, victory_sound, countdown_beep_sound
+    if not PYGAME_AVAILABLE:
+        return
+    try:
+        pygame.mixer.init()
+        mixer_initialized = True
+    except Exception:
+        mixer_initialized = False
+        return
+    def load_sound(filename):
+        path = os.path.join(ASSETS_DIR, filename)
+        if not os.path.isfile(path):
+            return None
+        try:
+            sound = pygame.mixer.Sound(path)
+            sound.set_volume(sound_volume)
+            return sound
+        except Exception:
+            return None
+    paddle_hit_sound = load_sound("paddle_hit.wav")
+    wall_hit_sound = load_sound("wall_hit.wav")
+    score_sound = load_sound("score.wav")
+    victory_sound = load_sound("victory.wav")
+    countdown_beep_sound = load_sound("countdown_beep.wav")
+    music_candidates = [os.path.join(ASSETS_DIR, "background.mp3"), os.path.join(ASSETS_DIR, "background.wav")]
+    for music_path in music_candidates:
+        if not os.path.isfile(music_path):
+            continue
+        try:
+            pygame.mixer.music.load(music_path)
+            pygame.mixer.music.set_volume(music_volume)
+            music_loaded = True
+            if music_enabled:
+                pygame.mixer.music.play(-1)
+            break
+        except Exception:
+            music_loaded = False
+
+def cleanup_audio():
+    if not mixer_initialized:
+        return
+    try:
+        pygame.mixer.music.stop()
+        pygame.mixer.quit()
+    except Exception:
+        pass
+
+def toggle_music():
+    global music_enabled
+    if not music_loaded:
+        return
+    music_enabled = not music_enabled
+    try:
+        if music_enabled:
+            if pygame.mixer.music.get_busy():
+                pygame.mixer.music.unpause()
+            else:
+                pygame.mixer.music.play(-1)
+        else:
+            pygame.mixer.music.pause()
+    except Exception:
+        pass
+
+def change_music_volume(delta):
+    global music_volume
+    music_volume = max(0.0, min(1.0, music_volume + delta))
+    if mixer_initialized and music_loaded:
+        try:
+            pygame.mixer.music.set_volume(music_volume)
+        except Exception:
+            pass
+
+def toggle_sound_effects():
+    global sound_enabled
+    sound_enabled = not sound_enabled
+
+def change_sound_volume(delta):
+    global sound_volume
+    sound_volume = max(0.0, min(1.0, sound_volume + delta))
+    for s in (paddle_hit_sound, wall_hit_sound, score_sound, victory_sound, countdown_beep_sound):
+        if s is not None:
+            try:
+                s.set_volume(sound_volume)
+            except Exception:
+                pass
+
+def play_sound(sound):
+    if not sound_enabled or not mixer_initialized or sound is None:
+        return
+    try:
+        sound.play()
+    except Exception:
+        pass
+
+def play_hit_sound():
+    play_sound(paddle_hit_sound)
+
+def play_wall_sound():
+    play_sound(wall_hit_sound)
+
+def play_score_sound():
+    play_sound(score_sound)
+
+def play_victory_sound():
+    play_sound(victory_sound)
+
+atexit.register(cleanup_audio)
+
+def apply_difficulty():
+    global ball_speed_mult, ball_speed_increment, ball_speed_cap, PADDLE_SPEED
+    if difficulty == "Easy":
+        ball_speed_mult = 0.8
+        ball_speed_increment = 0.2
+        ball_speed_cap = 5.0
+        PADDLE_SPEED = 10
+    elif difficulty == "Hard":
+        ball_speed_mult = 1.5
+        ball_speed_increment = 0.35
+        ball_speed_cap = 7.5
+        PADDLE_SPEED = 6
+    else:
+        ball_speed_mult = 1.0
+        ball_speed_increment = 0.25
+        ball_speed_cap = 6.0
+        PADDLE_SPEED = 8
+
+def reset_game_variables():
+    global left_y, right_y, ball_x, ball_y, ball_dx, ball_dy
+    global player1_score, player2_score, winner, new_high_score
+    global ball_trail, particles
+    apply_difficulty()
+    left_y = 250
+    right_y = 250
+    ball_x = WIDTH / 2
+    ball_y = HEIGHT / 2
+    ball_dx = 2 * ball_speed_mult
+    ball_dy = 1 * ball_speed_mult
+    player1_score = 0
+    player2_score = 0
+    winner = ""
+    new_high_score = False
+    ball_trail = []
+    particles = []
+    global countdown_timer, countdown_value, match_saved
+    countdown_timer = 0
+    countdown_value = 0
+    match_saved = False
+
+def reset_game():
+    global game_state
+    reset_game_variables()
+    game_state = "playing"
+
+def reset_ball(direction):
+    global ball_x, ball_y, ball_dx, ball_dy
+    ball_x = WIDTH / 2
+    ball_y = HEIGHT / 2
+    ball_dx = 2 * direction * ball_speed_mult
+    ball_dy = 1 * ball_speed_mult
+
+def request_state_change(new_state):
+    global transition_state, pending_state, transition_alpha
+    if transition_state != "none":
+        return
+    if new_state == game_state:
+        return
+    pending_state = new_state
+    transition_state = "out"
+    transition_alpha = 0.0
+
+def start_game_from_menu():
+    global name_entry_target, name_buffer
+    name_entry_target = 1
+    name_buffer = PLAYER1_NAME if False else ""
+    name_buffer = ""
+    request_state_change("name_entry")
+
+def spawn_particles(x, y, color, count=14):
+    for _ in range(count):
+        ang = random.uniform(0, math.pi * 2)
+        spd = random.uniform(80, 260)
+        particles.append({
+            "x": x, "y": y,
+            "vx": math.cos(ang) * spd / 60.0,
+            "vy": math.sin(ang) * spd / 60.0,
+            "life": random.uniform(0.3, 0.7),
+            "color": color,
+        })
+
+def spawn_confetti():
+    for _ in range(60):
+        particles.append({
+            "x": random.randrange(WIDTH),
+            "y": HEIGHT + random.randrange(50),
+            "vx": random.uniform(-1.5, 1.5),
+            "vy": random.uniform(-4, -1),
+            "life": random.uniform(1.0, 2.0),
+            "color": random.choice([(1,1,0),(0,1,1),(1,0,1),(0,1,0.4),(1,0.5,0)]),
+        })
+
+def draw_rectangle(x, y, width, height):
+    glBegin(GL_QUADS)
+    glVertex2f(x, y)
+    glVertex2f(x + width, y)
+    glVertex2f(x + width, y + height)
+    glVertex2f(x, y + height)
+    glEnd()
+
+def draw_text(x, y, text):
+    glRasterPos2f(x, y)
+    for character in text:
+        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, ord(character))
+
+def draw_text_big(x, y, text):
+    glRasterPos2f(x, y)
+    for character in text:
+        glutBitmapCharacter(GLUT_BITMAP_TIMES_ROMAN_24, ord(character))
+
+def text_width(text, big=False):
+    total = 0
+    for ch in text:
+        if big:
+            total += glutBitmapWidth(GLUT_BITMAP_TIMES_ROMAN_24, ord(ch))
+        else:
+            total += glutBitmapWidth(GLUT_BITMAP_HELVETICA_18, ord(ch))
+    return total
+
+def draw_text_centered(y, text, big=False):
+    w = text_width(text, big)
+    x = (WIDTH - w) / 2
+    if big:
+        draw_text_big(x, y, text)
+    else:
+        draw_text(x, y, text)
+
+def draw_volume_bar(x, y, width, height, value, color):
+    glColor3f(0.15, 0.15, 0.2)
+    draw_rectangle(x, y, width, height)
+    glColor3f(*color)
+    draw_rectangle(x, y, width * value, height)
+    glColor3f(0.6, 0.6, 0.7)
+    glBegin(GL_LINE_LOOP)
+    glVertex2f(x, y)
+    glVertex2f(x + width, y)
+    glVertex2f(x + width, y + height)
+    glVertex2f(x, y + height)
+    glEnd()
+
+NEON_CYAN = (0.0, 1.0, 1.0)
+NEON_MAGENTA = (1.0, 0.0, 1.0)
+NEON_GREEN = (0.0, 1.0, 0.4)
+NEON_YELLOW = (1.0, 1.0, 0.0)
+NEON_ORANGE = (1.0, 0.5, 0.0)
+WHITE = (1.0, 1.0, 1.0)
+GRAY = (0.5, 0.5, 0.6)
+DARK = (0.05, 0.05, 0.12)
+
+def draw_main_menu():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(520, "PONG CHAMPIONSHIP", big=True)
+    glColor3f(0.0, 0.6, 0.6)
+    draw_text_centered(518, "PONG CHAMPIONSHIP", big=True)
+    glColor3f(*NEON_MAGENTA)
+    draw_text_centered(485, "Arcade Edition")
+    glColor3f(*NEON_YELLOW)
+    draw_text_centered(455, "High Score: " + str(high_score))
+    glColor3f(*GRAY)
+    draw_text_centered(425, "Matches: " + str(total_matches) + "   P1 Wins: " + str(p1_wins) + "   P2 Wins: " + str(p2_wins))
+    y = 360
+    for i, item in enumerate(menu_items):
+        if i == menu_selected:
+            glColor3f(*NEON_YELLOW)
+            prefix = "> "
+        else:
+            glColor3f(*GRAY)
+            prefix = "  "
+        draw_text_centered(y, prefix + item)
+        y -= 40
+    glColor3f(*GRAY)
+    draw_text_centered(70, "Up/Down: navigate   Enter: select   Backspace: back")
+    draw_text_centered(45, "Esc: exit")
+
+def draw_instructions():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "INSTRUCTIONS", big=True)
+    lines = [
+        ("Player 1 (Left): W = up, S = down", NEON_GREEN),
+        ("Player 2 (Right): Up/Down arrows (or AI in 1P mode)", NEON_GREEN),
+        ("", WHITE),
+        ("Score a point when the ball passes the opponent's paddle.", WHITE),
+        ("First to " + str(WINNING_SCORE) + " points wins the match.", WHITE),
+        ("", WHITE),
+        ("Press SPACE or P to pause/resume during play.", NEON_YELLOW),
+        ("Press R to restart from menu, paused, or game over.", NEON_YELLOW),
+        ("Press M to toggle music, +/- to change music volume.", NEON_YELLOW),
+        ("Press [ and ] to change sound-effect volume.", NEON_YELLOW),
+        ("Press Shift+S to toggle sound effects.", NEON_YELLOW),
+        ("After each point: 3-2-1 countdown, then play resumes.", NEON_YELLOW),
+        ("", WHITE),
+        ("Difficulty changes ball speed and paddle speed.", GRAY),
+        ("Settings are saved to settings.json.", GRAY),
+    ]
+    y = 500
+    for text, color in lines:
+        glColor3f(*color)
+        draw_text_centered(y, text)
+        y -= 28
+    glColor3f(*GRAY)
+    draw_text_centered(50, "Backspace or Enter: back to menu")
+
+def draw_settings():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "SETTINGS", big=True)
+    values = [
+        str(int(music_volume * 100)) + "%",
+        "ON" if sound_enabled else "OFF",
+        difficulty,
+        str(WINNING_SCORE),
+        players_mode,
+        "ON" if music_enabled else "OFF",
+        "",
+    ]
+    y = 470
+    for i, item in enumerate(settings_items):
+        if i == settings_selected:
+            glColor3f(*NEON_YELLOW)
+            prefix = "> "
+        else:
+            glColor3f(*GRAY)
+            prefix = "  "
+        label = prefix + item
+        if i < 6:
+            label = label + ":  " + values[i]
+        draw_text_centered(y, label)
+        y -= 38
+    draw_volume_bar(260, 432, 280, 16, music_volume, NEON_CYAN)
+    glColor3f(*GRAY)
+    draw_text_centered(120, "Up/Down: select   Left/Right: change value")
+    draw_text_centered(95, "Enter: toggle   Backspace: back")
+
+def draw_name_entry():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(500, "ENTER PLAYER NAMES", big=True)
+    glColor3f(*NEON_GREEN)
+    label1 = "Player 1: " + (name_buffer if name_entry_target == 1 else (PLAYER1_NAME if PLAYER1_NAME else ""))
+    if name_entry_target == 1:
+        label1 = "Player 1: " + name_buffer + "_"
+    draw_text_centered(420, label1)
+    glColor3f(*NEON_MAGENTA)
+    label2 = "Player 2: " + (name_buffer if name_entry_target == 2 else (PLAYER2_NAME if PLAYER2_NAME else ""))
+    if name_entry_target == 2:
+        label2 = "Player 2: " + name_buffer + "_"
+    draw_text_centered(360, label2)
+    glColor3f(*GRAY)
+    draw_text_centered(260, "Type name, Enter to confirm, Backspace to delete")
+    draw_text_centered(230, "Max 16 characters")
+    draw_text_centered(120, "Esc: cancel to menu")
+
+def draw_history():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "MATCH HISTORY", big=True)
+    if DB_AVAILABLE:
+        try:
+            rows = database.get_match_history(15)
+        except Exception:
+            rows = []
+    else:
+        rows = []
+    y = 500
+    for r in rows:
+        glColor3f(*WHITE)
+        line = "{} {}-{} {} | {} | {}".format(r["p1_name"], r["p1_score"], r["p2_score"], r["p2_name"], r["winner"], r["date"][:16])
+        draw_text(20, y, line[:100])
+        y -= 24
+    if not rows:
+        # fallback to file
+        lines = read_match_history_lines()
+        start = max(0, len(lines) - 12 - history_scroll)
+        end = len(lines) - history_scroll
+        for line in lines[start:end]:
+            glColor3f(*WHITE)
+            draw_text(40, y, line[:95])
+            y -= 26
+        if not lines:
+            glColor3f(*GRAY)
+            draw_text_centered(400, "No matches recorded yet.")
+    glColor3f(*GRAY)
+    draw_text_centered(60, "Up/Down: scroll   Backspace/Enter: back")
+
+def draw_leaderboard():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "LEADERBOARD", big=True)
+    glColor3f(*NEON_YELLOW)
+    draw_text(60, 520, "Rank")
+    draw_text(140, 520, "Player")
+    draw_text(360, 520, "High Score")
+    draw_text(520, 520, "Difficulty")
+    if DB_AVAILABLE:
+        try:
+            rows = database.get_top_scores(10)
+        except Exception:
+            rows = []
+    else:
+        rows = []
+    y = 490
+    for i, r in enumerate(rows, start=1):
+        glColor3f(*WHITE)
+        draw_text(60, y, str(i))
+        draw_text(140, y, str(r["name"])[:18])
+        draw_text(360, y, str(r["score"]))
+        draw_text(520, y, str(r["difficulty"]))
+        y -= 30
+    if not rows:
+        glColor3f(*GRAY)
+        draw_text_centered(400, "No scores yet. Play a match!")
+    glColor3f(*GRAY)
+    draw_text_centered(60, "Backspace/Enter: back")
+
+def read_match_history_lines():
+    global history_items
+    if not os.path.isfile(MATCH_HISTORY_FILE):
+        history_items = []
+        return history_items
+    try:
+        with open(MATCH_HISTORY_FILE, "r") as f:
+            history_items = [ln.rstrip("\n") for ln in f.readlines() if ln.strip()]
+    except Exception:
+        history_items = []
+    return history_items
+
+def draw_game_scene():
+    # ball trail
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    n = len(ball_trail)
+    for i, (tx, ty) in enumerate(ball_trail):
+        a = (i + 1) / (n + 1) * 0.5
+        glColor4f(1.0, 1.0, 0.4, a)
+        draw_rectangle(tx - BALL_SIZE / 2, ty - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE)
+    glDisable(GL_BLEND)
+    glColor3f(0.4, 0.4, 0.5)
+    for y in range(0, HEIGHT, 30):
+        draw_rectangle(WIDTH / 2 - 2, y, 4, 15)
+    glColor3f(*NEON_GREEN)
+    draw_rectangle(left_x, left_y, PADDLE_WIDTH, PADDLE_HEIGHT)
+    if players_mode == "1 Player":
+        glColor3f(*NEON_ORANGE)
+    else:
+        glColor3f(*NEON_MAGENTA)
+    draw_rectangle(right_x, right_y, PADDLE_WIDTH, PADDLE_HEIGHT)
+    glColor3f(*NEON_YELLOW)
+    draw_rectangle(ball_x - BALL_SIZE / 2, ball_y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE)
+    # particles
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    for p in particles:
+        a = max(0.0, p["life"])
+        glColor4f(p["color"][0], p["color"][1], p["color"][2], a)
+        draw_rectangle(p["x"] - 2, p["y"] - 2, 4, 4)
+    glDisable(GL_BLEND)
+    glColor3f(0.1, 0.1, 0.18)
+    draw_rectangle(0, HEIGHT - 70, WIDTH, 70)
+    glColor3f(*NEON_GREEN)
+    draw_text(60, HEIGHT - 28, PLAYER1_NAME)
+    draw_text(60, HEIGHT - 52, str(player1_score))
+    glColor3f(*NEON_MAGENTA)
+    draw_text(WIDTH - 160, HEIGHT - 28, PLAYER2_NAME)
+    draw_text(WIDTH - 120, HEIGHT - 52, str(player2_score))
+    glColor3f(*GRAY)
+    draw_text_centered(HEIGHT - 45, "-")
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(HEIGHT - 15, "PONG CHAMPIONSHIP")
+    if game_state == "playing":
+        status = "Status: Playing"
+    elif game_state == "paused":
+        status = "Status: Paused"
+    elif game_state == "gameover":
+        status = "Status: Game Over"
+    else:
+        status = "Status: " + game_state
+    glColor3f(*GRAY)
+    draw_text(10, 10, status)
+    draw_text(150, 20, "P1: W/S     P2: Up/Down or PgUp/PgDn")
+    music_status = "ON" if music_enabled else "OFF"
+    sound_status = "ON" if sound_enabled else "OFF"
+    draw_text(230, 40, "MUSIC: " + music_status + "  VOL: " + str(int(music_volume * 100)) + "%  SFX: " + sound_status)
+    draw_text(120, 60, "M: music  +/-: volume  Shift+S: sound effects")
+
+def draw_pause_overlay():
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glColor4f(0.0, 0.0, 0.0, 0.55)
+    draw_rectangle(0, 0, WIDTH, HEIGHT)
+    glDisable(GL_BLEND)
+    glColor3f(*NEON_YELLOW)
+    draw_text_centered(340, "PAUSED", big=True)
+    y = 260
+    for i, item in enumerate(pause_items):
+        if i == pause_selected:
+            glColor3f(*NEON_YELLOW)
+            prefix = "> "
+        else:
+            glColor3f(*GRAY)
+            prefix = "  "
+        draw_text_centered(y, prefix + item)
+        y -= 40
+    glColor3f(*GRAY)
+    draw_text_centered(150, "SPACE/P: resume   R: restart   Backspace: menu")
+
+def draw_gameover_overlay():
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glColor4f(0.0, 0.0, 0.0, 0.6)
+    draw_rectangle(0, 0, WIDTH, HEIGHT)
+    glDisable(GL_BLEND)
+    pulse = 0.7 + 0.3 * math.sin(anim_time * 0.15)
+    glColor3f(NEON_ORANGE[0] * pulse, NEON_ORANGE[1] * pulse, NEON_ORANGE[2] * pulse)
+    draw_text_centered(360, winner + " WINS!", big=True)
+    glColor3f(*WHITE)
+    draw_text_centered(300, "Final Score: " + str(player1_score) + " - " + str(player2_score))
+    glColor3f(*NEON_YELLOW)
+    draw_text_centered(270, "High Score: " + str(high_score))
+    if new_high_score:
+        glColor3f(*NEON_GREEN)
+        draw_text_centered(245, "NEW HIGH SCORE!")
+    if winner == PLAYER1_NAME:
+        glColor3f(*NEON_GREEN)
+        draw_text_centered(215, "Victory!")
+    else:
+        glColor3f(*NEON_MAGENTA)
+        draw_text_centered(215, "Defeat!")
+    glColor3f(*GRAY)
+    draw_text_centered(170, "R: restart   M: main menu   Backspace: menu")
+    draw_text_centered(145, "Esc: exit")
+
+def update(value):
+    global left_y, right_y, ball_x, ball_y, ball_dx, ball_dy
+    global player1_score, player2_score, game_state, winner
+    global countdown_timer, countdown_value
+    global transition_state, transition_alpha, pending_state
+    global anim_time, shake_timer
+    global ball_trail
+    anim_time += 1
+    if shake_timer > 0:
+        shake_timer -= 1
+    if transition_state == "out":
+        transition_alpha += TRANSITION_SPEED
+        if transition_alpha >= 1.0:
+            transition_alpha = 1.0
+            if pending_state is not None:
+                game_state = pending_state
+                pending_state = None
+            transition_state = "in"
+    elif transition_state == "in":
+        transition_alpha -= TRANSITION_SPEED
+        if transition_alpha <= 0.0:
+            transition_alpha = 0.0
+            transition_state = "none"
+    update_stars()
+    # particles update
+    alive = []
+    for p in particles:
+        p["x"] += p["vx"]
+        p["y"] += p["vy"]
+        p["vy"] += 0.05
+        p["life"] -= 0.02
+        if p["life"] > 0:
+            alive.append(p)
+    particles[:] = alive
+
+    if game_state == "countdown":
+        global countdown_timer, countdown_value
+        countdown_timer -= 1
+        new_val = (countdown_timer // 30) + 1
+        if new_val != countdown_value and new_val >= 1:
+            countdown_value = new_val
+            if countdown_beep_sound is not None:
+                play_sound(countdown_beep_sound)
+        if countdown_timer <= 0:
+            countdown_value = 0
+            game_state = "playing"
+        glutPostRedisplay()
+        glutTimerFunc(FRAME_DELAY, update, 0)
+        return
+    if game_state != "playing":
+        glutPostRedisplay()
+        glutTimerFunc(FRAME_DELAY, update, 0)
+        return
+    if b'w' in keys:
+        left_y += PADDLE_SPEED
+    if b's' in keys:
+        left_y -= PADDLE_SPEED
+    # player 2 or AI
+    if players_mode == "2 Players":
+        if GLUT_KEY_UP in special_keys or GLUT_KEY_PAGE_UP in special_keys:
+            right_y += PADDLE_SPEED
+        if GLUT_KEY_DOWN in special_keys or GLUT_KEY_PAGE_DOWN in special_keys:
+            right_y -= PADDLE_SPEED
+    else:
+        # AI: track ball with difficulty-based behavior
+        if difficulty == "Easy":
+            ai_speed = PADDLE_SPEED * 0.45
+            deadband = 40
+            target_y = ball_y + random.uniform(-30, 30)
+        elif difficulty == "Hard":
+            ai_speed = PADDLE_SPEED * 1.05
+            deadband = 4
+            # predict landing at right paddle x
+            t = (right_x - ball_x) / (ball_dx if ball_dx != 0 else 1)
+            target_y = ball_y + ball_dy * t
+            target_y = max(0, min(HEIGHT, target_y))
+        else:
+            ai_speed = PADDLE_SPEED * 0.75
+            deadband = 12
+            target_y = ball_y
+        center = right_y + PADDLE_HEIGHT / 2
+        if center < target_y - deadband:
+            right_y += ai_speed
+        elif center > target_y + deadband:
+            right_y -= ai_speed
+    left_y = max(0, min(HEIGHT - PADDLE_HEIGHT, left_y))
+    right_y = max(0, min(HEIGHT - PADDLE_HEIGHT, right_y))
+    ball_x += ball_dx
+    ball_y += ball_dy
+    ball_trail.append((ball_x, ball_y))
+    if len(ball_trail) > 14:
+        ball_trail.pop(0)
+    radius = BALL_SIZE / 2
+    if ball_y + radius >= HEIGHT:
+        ball_y = HEIGHT - radius
+        ball_dy = -abs(ball_dy)
+        play_wall_sound()
+    if ball_y - radius <= 0:
+        ball_y = radius
+        ball_dy = abs(ball_dy)
+        play_wall_sound()
+    if (ball_dx < 0 and ball_x - radius <= left_x + PADDLE_WIDTH
+            and ball_x + radius >= left_x
+            and ball_y + radius >= left_y
+            and ball_y - radius <= left_y + PADDLE_HEIGHT):
+        ball_x = left_x + PADDLE_WIDTH + radius
+        ball_dx = min(ball_speed_cap, abs(ball_dx) + ball_speed_increment)
+        difference = (ball_y - (left_y + PADDLE_HEIGHT / 2)) / (PADDLE_HEIGHT / 2)
+        ball_dy = difference * 3
+        play_hit_sound()
+        spawn_particles(ball_x, ball_y, NEON_GREEN, 12)
+    if (ball_dx > 0 and ball_x + radius >= right_x
+            and ball_x - radius <= right_x + PADDLE_WIDTH
+            and ball_y + radius >= right_y
+            and ball_y - radius <= right_y + PADDLE_HEIGHT):
+        ball_x = right_x - radius
+        ball_dx = -min(ball_speed_cap, abs(ball_dx) + ball_speed_increment)
+        difference = (ball_y - (right_y + PADDLE_HEIGHT / 2)) / (PADDLE_HEIGHT / 2)
+        ball_dy = difference * 3
+        play_hit_sound()
+        spawn_particles(ball_x, ball_y, NEON_MAGENTA, 12)
+    if ball_x + radius < 0:
+        player2_score += 1
+        play_score_sound()
+        reset_ball(1)
+        ball_trail = []
+        if player2_score >= WINNING_SCORE:
+            game_state = "gameover"
+            winner = PLAYER2_NAME
+            play_victory_sound()
+            on_game_over()
+        else:
+            game_state = "countdown"
+            countdown_timer = 90
+            countdown_value = 3
+            if countdown_beep_sound is not None:
+                play_sound(countdown_beep_sound)
+    if ball_x - radius > WIDTH:
+        player1_score += 1
+        play_score_sound()
+        reset_ball(-1)
+        ball_trail = []
+        if player1_score >= WINNING_SCORE:
+            game_state = "gameover"
+            winner = PLAYER1_NAME
+            play_victory_sound()
+            on_game_over()
+        else:
+            game_state = "countdown"
+            countdown_timer = 90
+            countdown_value = 3
+            if countdown_beep_sound is not None:
+                play_sound(countdown_beep_sound)
+    glutPostRedisplay()
+    glutTimerFunc(FRAME_DELAY, update, 0)
+
+def on_game_over():
+    global shake_timer, shake_amp, total_matches, p1_wins, p2_wins
+    global match_saved, high_score
+    shake_timer = 40
+    shake_amp = 10
+    spawn_confetti()
+    total_matches += 1
+    if winner == PLAYER1_NAME:
+        p1_wins += 1
+    else:
+        p2_wins += 1
+    save_stats()
+    append_match_history()
+    update_high_score()
+    if not match_saved and DB_AVAILABLE:
+        match_saved = True
+        diff = difficulty
+        ws = WINNING_SCORE
+        # save both players
+        r1 = "Win" if winner == PLAYER1_NAME else "Loss"
+        r2 = "Win" if winner == PLAYER2_NAME else "Loss"
+        try:
+            database.save_score(PLAYER1_NAME, player1_score, PLAYER2_NAME, diff, ws, r1)
+            database.save_score(PLAYER2_NAME, player2_score, PLAYER1_NAME, diff, ws, r2)
+        except Exception:
+            pass
+        try:
+            high_score = database.get_high_score()
+        except Exception:
+            pass
+
+def update_high_score():
+    global high_score, new_high_score
+    match_best = max(player1_score, player2_score)
+    if match_best > high_score:
+        high_score = match_best
+        new_high_score = True
+        save_high_score()
+
+def load_high_score():
+    global high_score
+    try:
+        if os.path.isfile(HIGH_SCORE_FILE):
+            with open(HIGH_SCORE_FILE, "r") as f:
+                high_score = int(f.read().strip())
+    except Exception:
+        high_score = 0
+
+def save_high_score():
+    try:
+        with open(HIGH_SCORE_FILE, "w") as f:
+            f.write(str(high_score))
+    except Exception:
+        pass
+
+def load_stats():
+    global total_matches, p1_wins, p2_wins
+    try:
+        if os.path.isfile(STATS_FILE):
+            with open(STATS_FILE, "r") as f:
+                data = json.load(f)
+            total_matches = int(data.get("total_matches", 0))
+            p1_wins = int(data.get("p1_wins", 0))
+            p2_wins = int(data.get("p2_wins", 0))
+    except Exception:
+        total_matches = 0
+        p1_wins = 0
+        p2_wins = 0
+
+def save_stats():
+    try:
+        with open(STATS_FILE, "w") as f:
+            json.dump({"total_matches": total_matches, "p1_wins": p1_wins, "p2_wins": p2_wins}, f)
+    except Exception:
+        pass
+
+def append_match_history():
+    try:
+        date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        line = "{} | {} {} - {} {} | Winner: {}".format(date, PLAYER1_NAME, player1_score, player2_score, PLAYER2_NAME, winner)
+        with open(MATCH_HISTORY_FILE, "a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+def load_settings():
+    global difficulty, WINNING_SCORE, music_volume, sound_volume
+    global music_enabled, sound_enabled, players_mode
+    try:
+        if os.path.isfile(SETTINGS_FILE):
+            with open(SETTINGS_FILE, "r") as f:
+                data = json.load(f)
+            difficulty = data.get("difficulty", difficulty)
+            WINNING_SCORE = int(data.get("winning_score", WINNING_SCORE))
+            music_volume = float(data.get("music_volume", music_volume))
+            sound_volume = float(data.get("sound_volume", sound_volume))
+            music_enabled = bool(data.get("music_enabled", music_enabled))
+            sound_enabled = bool(data.get("sound_enabled", sound_enabled))
+            players_mode = data.get("players_mode", players_mode)
+    except Exception:
+        pass
+
+def save_settings():
+    try:
+        with open(SETTINGS_FILE, "w") as f:
+            json.dump({
+                "difficulty": difficulty,
+                "winning_score": WINNING_SCORE,
+                "music_volume": music_volume,
+                "sound_volume": sound_volume,
+                "music_enabled": music_enabled,
+                "sound_enabled": sound_enabled,
+                "players_mode": players_mode,
+            }, f)
+    except Exception:
+        pass
+
+def keyboard_down(key, x, y):
+    global game_state, winner, menu_selected, settings_selected, pause_selected
+    global PLAYER1_NAME, PLAYER2_NAME, name_entry_target, name_buffer
+    global WINNING_SCORE, players_mode
+    if game_state == "name_entry":
+        if key == b'\x1b':
+            request_state_change("menu")
+            glutPostRedisplay()
+            return
+        if key == b'\x08':
+            name_buffer = name_buffer[:-1]
+            glutPostRedisplay()
+            return
+        if key in (b'\r', b'\n'):
+            if name_entry_target == 1:
+                if name_buffer.strip():
+                    PLAYER1_NAME = name_buffer.strip()
+                name_entry_target = 2
+                name_buffer = ""
+            else:
+                if name_buffer.strip():
+                    PLAYER2_NAME = name_buffer.strip()
+                reset_game_variables()
+                game_state = "playing"
+            glutPostRedisplay()
+            return
+        if len(key) == 1:
+            c = key[0]
+            if 32 <= c <= 126 and len(name_buffer) < 16:
+                name_buffer += chr(c)
+                glutPostRedisplay()
+            return
+        return
+    if key == b'\x1b':
+        cleanup_audio()
+        sys.exit(0)
+    if key == b'S':
+        toggle_sound_effects()
+        save_settings()
+        glutPostRedisplay()
+        return
+    if key == b'M' or key == b'm':
+        toggle_music()
+        save_settings()
+        glutPostRedisplay()
+        return
+    if key == b'+' or key == b'=':
+        change_music_volume(0.1)
+        save_settings()
+        glutPostRedisplay()
+        return
+    if key == b'-':
+        change_music_volume(-0.1)
+        save_settings()
+        glutPostRedisplay()
+        return
+    if key == b'[':
+        change_sound_volume(-0.1)
+        save_settings()
+        glutPostRedisplay()
+        return
+    if key == b']':
+        change_sound_volume(0.1)
+        save_settings()
+        glutPostRedisplay()
+        return
+    lowered = key.lower()
+    if key == b'\x08':
+        if game_state in ("instructions", "settings", "history", "leaderboard"):
+            request_state_change("menu")
+        elif game_state == "paused":
+            request_state_change("menu")
+        elif game_state == "gameover":
+            request_state_change("menu")
+        glutPostRedisplay()
+        return
+    if key in (b'\r', b'\n'):
+        if game_state == "menu":
+            if menu_selected == 0:
+                start_game_from_menu()
+            elif menu_selected == 1:
+                players_mode = "1 Player" if players_mode == "2 Players" else "2 Players"
+                menu_items[1] = "Mode: " + players_mode
+                save_settings()
+            elif menu_selected == 2:
+                request_state_change("instructions")
+            elif menu_selected == 3:
+                request_state_change("settings")
+            elif menu_selected == 4:
+                request_state_change("leaderboard")
+            elif menu_selected == 5:
+                read_match_history_lines()
+                request_state_change("history")
+            elif menu_selected == 6:
+                cleanup_audio()
+                sys.exit(0)
+        elif game_state == "instructions":
+            request_state_change("menu")
+        elif game_state == "settings":
+            if settings_selected == 1:
+                toggle_sound_effects()
+            elif settings_selected == 3:
+                scores = [3, 5, 7, 10]
+                i = scores.index(WINNING_SCORE) if WINNING_SCORE in scores else 1
+                WINNING_SCORE = scores[(i + 1) % len(scores)]
+            elif settings_selected == 4:
+                players_mode = "1 Player" if players_mode == "2 Players" else "2 Players"
+                menu_items[1] = "Mode: " + players_mode
+            elif settings_selected == 5:
+                toggle_music()
+            elif settings_selected == 6:
+                request_state_change("menu")
+            save_settings()
+        elif game_state == "history":
+            request_state_change("menu")
+        elif game_state == "leaderboard":
+            request_state_change("menu")
+        elif game_state == "paused":
+            if pause_selected == 0:
+                game_state = "playing"
+            elif pause_selected == 1:
+                request_state_change("menu")
+        elif game_state == "gameover":
+            reset_game()
+        glutPostRedisplay()
+        return
+    if lowered == b' ':
+        if game_state == "menu":
+            start_game_from_menu()
+        elif game_state == "playing":
+            game_state = "paused"
+        elif game_state == "paused":
+            game_state = "playing"
+        glutPostRedisplay()
+        return
+    if lowered == b'p':
+        if game_state == "playing":
+            game_state = "paused"
+        elif game_state == "paused":
+            game_state = "playing"
+        glutPostRedisplay()
+        return
+    if lowered == b'r':
+        if game_state in ("menu", "paused", "gameover"):
+            reset_game()
+        glutPostRedisplay()
+        return
+    if lowered == b'm':
+        if game_state == "gameover":
+            request_state_change("menu")
+            glutPostRedisplay()
+            return
+    keys.add(lowered)
+
+def keyboard_up(key, x, y):
+    keys.discard(key.lower())
+
+def special_down(key, x, y):
+    global menu_selected, settings_selected, pause_selected, difficulty, WINNING_SCORE
+    global history_scroll
+    if game_state == "menu":
+        if key == GLUT_KEY_UP:
+            menu_selected = (menu_selected - 1) % len(menu_items)
+        elif key == GLUT_KEY_DOWN:
+            menu_selected = (menu_selected + 1) % len(menu_items)
+    elif game_state == "settings":
+        if key == GLUT_KEY_UP:
+            settings_selected = (settings_selected - 1) % len(settings_items)
+        elif key == GLUT_KEY_DOWN:
+            settings_selected = (settings_selected + 1) % len(settings_items)
+        elif key == GLUT_KEY_LEFT:
+            if settings_selected == 0:
+                change_music_volume(-0.1)
+            elif settings_selected == 2:
+                dirs = ["Easy", "Medium", "Hard"]
+                i = dirs.index(difficulty)
+                i = (i - 1) % 3
+                difficulty = dirs[i]
+                apply_difficulty()
+            elif settings_selected == 3:
+                scores = [3, 5, 7, 10]
+                i = scores.index(WINNING_SCORE) if WINNING_SCORE in scores else 1
+                WINNING_SCORE = scores[(i - 1) % len(scores)]
+            elif settings_selected == 4:
+                players_mode = "1 Player" if players_mode == "2 Players" else "2 Players"
+                menu_items[1] = "Mode: " + players_mode
+            save_settings()
+        elif key == GLUT_KEY_RIGHT:
+            if settings_selected == 0:
+                change_music_volume(0.1)
+            elif settings_selected == 2:
+                dirs = ["Easy", "Medium", "Hard"]
+                i = dirs.index(difficulty)
+                i = (i + 1) % 3
+                difficulty = dirs[i]
+                apply_difficulty()
+            elif settings_selected == 3:
+                scores = [3, 5, 7, 10]
+                i = scores.index(WINNING_SCORE) if WINNING_SCORE in scores else 1
+                WINNING_SCORE = scores[(i + 1) % len(scores)]
+            elif settings_selected == 4:
+                players_mode = "1 Player" if players_mode == "2 Players" else "2 Players"
+                menu_items[1] = "Mode: " + players_mode
+            save_settings()
+    elif game_state == "paused":
+        if key == GLUT_KEY_UP:
+            pause_selected = (pause_selected - 1) % len(pause_items)
+        elif key == GLUT_KEY_DOWN:
+            pause_selected = (pause_selected + 1) % len(pause_items)
+    elif game_state == "history":
+        if key == GLUT_KEY_UP:
+            history_scroll = max(0, history_scroll - 1)
+        elif key == GLUT_KEY_DOWN:
+            history_scroll += 1
+    special_keys.add(key)
+    glutPostRedisplay()
+
+def special_up(key, x, y):
+    special_keys.discard(key)
+
+def display():
+    global shake_timer
+    glClear(GL_COLOR_BUFFER_BIT)
+    glClearColor(*DARK, 1.0)
+    glClear(GL_COLOR_BUFFER_BIT)
+    glPushMatrix()
+    if shake_timer > 0:
+        glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "name_entry"):
+        draw_stars()
+    if game_state == "menu":
+        draw_main_menu()
+    elif game_state == "instructions":
+        draw_instructions()
+    elif game_state == "settings":
+        draw_settings()
+    elif game_state == "history":
+        draw_history()
+    elif game_state == "leaderboard":
+        draw_leaderboard()
+    elif game_state == "name_entry":
+        draw_name_entry()
+    else:
+        draw_game_scene()
+        if game_state == "paused":
+            draw_pause_overlay()
+        elif game_state == "countdown":
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glColor4f(0.0, 0.0, 0.0, 0.35)
+            draw_rectangle(0, 0, WIDTH, HEIGHT)
+            glDisable(GL_BLEND)
+            glColor3f(*NEON_YELLOW)
+            draw_text_centered(300, str(countdown_value), big=True)
+        elif game_state == "gameover":
+            draw_gameover_overlay()
+    if transition_state != "none":
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glColor4f(0.0, 0.0, 0.0, transition_alpha)
+        draw_rectangle(0, 0, WIDTH, HEIGHT)
+        glDisable(GL_BLEND)
+    glPopMatrix()
+    glutSwapBuffers()
+
+def main():
+    global players_mode
+    load_settings()
+    menu_items[1] = "Mode: " + players_mode
+    apply_difficulty()
+    if DB_AVAILABLE:
+        try:
+            database.initialize_database()
+            high_score = database.get_high_score()
+        except Exception:
+            pass
+    init_stars()
+    initialize_audio()
+    load_high_score()
+    load_stats()
+    glutInit(sys.argv)
+    glutInitDisplayMode(GLUT_RGB | GLUT_DOUBLE)
+    glutInitWindowSize(WIDTH, HEIGHT)
+    glutInitWindowPosition(100, 100)
+    glutCreateWindow(b"PONG CHAMPIONSHIP")
+    glClearColor(*DARK, 1.0)
+    glMatrixMode(GL_PROJECTION)
+    glLoadIdentity()
+    glOrtho(0, WIDTH, 0, HEIGHT, -1, 1)
+    glMatrixMode(GL_MODELVIEW)
+    glLoadIdentity()
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glutDisplayFunc(display)
+    glutKeyboardFunc(keyboard_down)
+    glutKeyboardUpFunc(keyboard_up)
+    glutSpecialFunc(special_down)
+    glutSpecialUpFunc(special_up)
+    glutTimerFunc(FRAME_DELAY, update, 0)
+    glutMainLoop()
+
+if __name__ == "__main__":
+    main()
