@@ -1,6 +1,6 @@
 # Pong Championship
 
-A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking.
+A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking and a professional web dashboard.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ venv\Scripts\python.exe -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce fl
 venv/bin/python -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce flask
 ```
 
-## Run
+## Run the Game
 
 ```bash
 # Windows
@@ -25,6 +25,17 @@ venv\Scripts\python.exe pong1.py
 # Linux/macOS
 venv/bin/python pong1.py
 ```
+
+## Run the Dashboard
+
+```bash
+# Windows
+venv\Scripts\python.exe db_viewer.py
+# Linux/macOS
+venv/bin/python db_viewer.py
+```
+
+Open http://127.0.0.1:5000
 
 ## Controls
 
@@ -55,18 +66,6 @@ gameproject/
   README.md
 ```
 
-## Database Viewer
-
-Run the read-only web dashboard:
-
-```bash
-venv\Scripts\python.exe db_viewer.py
-```
-
-Open http://127.0.0.1:5000
-
-The dashboard shows tables, leaderboard, match history, and player statistics with win percentage.
-
 ## Database
 
 - SQLite file `pong_game.db` is created next to `database.py` on first run.
@@ -76,10 +75,18 @@ The dashboard shows tables, leaderboard, match history, and player statistics wi
 - Schema updates are applied safely without deleting existing records.
 - Missing or corrupted database is recreated automatically.
 
+## Dashboard Features
+
+- Overview: total players, total matches, total wins, highest score, recent matches.
+- Leaderboard: rankings with sort by wins, highest score, or win percentage, plus search.
+- Match History: paginated list with search and difficulty filter.
+- Player Statistics: matches, wins, losses, win %, high score.
+- Charts: matches over time and wins vs losses by player.
+
 ## Player Statistics
 
-- In-game: open Player Stats from the main menu to see all players' matches, wins, losses, win %, and high score.
-- Dashboard: the Player Statistics card shows the same data.
+- In-game: open Player Stats from the main menu.
+- Dashboard: open the Player Statistics page.
 
 ## Notes
 
