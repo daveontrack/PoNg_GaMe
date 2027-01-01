@@ -38,7 +38,8 @@ def initialize_database():
                 highest_score INTEGER NOT NULL DEFAULT 0,
                 ai_wins INTEGER NOT NULL DEFAULT 0,
                 current_streak INTEGER NOT NULL DEFAULT 0,
-                longest_streak INTEGER NOT NULL DEFAULT 0
+                longest_streak INTEGER NOT NULL DEFAULT 0,
+                powerups_collected INTEGER NOT NULL DEFAULT 0
             )
         """)
         cur.execute("""
@@ -113,7 +114,7 @@ def _migrate(conn):
     def cols(table):
         cur.execute("PRAGMA table_info(" + table + ")")
         return [r[1] for r in cur.fetchall()]
-    expected_players = ["id", "player_name", "total_matches", "total_wins", "total_losses", "highest_score", "ai_wins", "current_streak", "longest_streak"]
+    expected_players = ["id", "player_name", "total_matches", "total_wins", "total_losses", "highest_score", "ai_wins", "current_streak", "longest_streak", "powerups_collected"]
     expected_scores = ["id", "player_name", "score", "opponent", "difficulty", "winning_score", "result", "match_date"]
     for col in expected_players:
         if col not in cols("players") and col != "id":
@@ -286,6 +287,7 @@ def get_player_statistics(player_name):
                 "ai_wins": row["ai_wins"] or 0,
                 "current_streak": row["current_streak"] or 0,
                 "longest_streak": row["longest_streak"] or 0,
+                "powerups_collected": row["powerups_collected"] or 0,
             }
     except Exception:
         pass
@@ -314,6 +316,7 @@ def get_all_player_stats():
                 "ai_wins": r["ai_wins"] or 0,
                 "current_streak": r["current_streak"] or 0,
                 "longest_streak": r["longest_streak"] or 0,
+                "powerups_collected": r["powerups_collected"] or 0,
             })
         return result
     except Exception:
@@ -381,6 +384,7 @@ def get_leaderboard(sort_by="wins", search="", limit=50):
                 "ai_wins": r["ai_wins"] or 0,
                 "current_streak": r["current_streak"] or 0,
                 "longest_streak": r["longest_streak"] or 0,
+                "powerups_collected": r["powerups_collected"] or 0,
             })
         if sort_by == "win_pct":
             result.sort(key=lambda x: x["win_pct"], reverse=True)
@@ -725,3 +729,18 @@ def get_replay(replay_id):
     except Exception:
         pass
     return None
+
+
+def increment_powerups_collected(player_name):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("UPDATE players SET powerups_collected = powerups_collected + 1 WHERE player_name = ?", (player_name,))
+        if cur.rowcount == 0:
+            create_player(player_name)
+            cur.execute("UPDATE players SET powerups_collected = powerups_collected + 1 WHERE player_name = ?", (player_name,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass

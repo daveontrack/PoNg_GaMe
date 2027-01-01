@@ -56,7 +56,7 @@ players_mode = "2 Players"
 
 menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Replays", "Exit"]
 menu_selected = 0
-settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
+settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Power-Up Spawn", "Effect Duration", "Classic Mode", "Music", "Back"]
 settings_selected = 0
 pause_items = ["Resume", "Main Menu"]
 pause_selected = 0
@@ -207,8 +207,17 @@ powerup_y = 0.0
 powerup_timer = 0
 powerup_effect = ""
 powerup_effect_timer = 0
+left_paddle_height = PADDLE_HEIGHT
+right_paddle_height = PADDLE_HEIGHT
+left_paddle_timer = 0
+right_paddle_timer = 0
+left_shrink_timer = 0
+right_shrink_timer = 0
 obstacles_enabled = True
 powerups_enabled = True
+powerup_spawn_freq = 0.25
+powerup_effect_duration = 250
+classic_mode = False
 # extra sounds
 powerup_sound = None
 obstacle_sound = None
@@ -566,6 +575,12 @@ def reset_game_variables():
     powerup_timer = 0
     powerup_effect = ""
     powerup_effect_timer = 0
+    left_paddle_height = PADDLE_HEIGHT
+    right_paddle_height = PADDLE_HEIGHT
+    left_paddle_timer = 0
+    right_paddle_timer = 0
+    left_shrink_timer = 0
+    right_shrink_timer = 0
 
 def reset_game():
     global game_state
@@ -611,21 +626,62 @@ def spawn_particles(x, y, color, count=14):
 def spawn_powerup(x, y):
     global powerup_active, powerup_type, powerup_x, powerup_y, powerup_timer
     powerup_active = True
-    powerup_type = random.choice(["FAST", "SLOW"])
+    powerup_type = random.choice(["FAST", "SLOW", "PADDLE_EXPAND", "PADDLE_SHRINK", "SCORE_BONUS"])
     powerup_x = x
     powerup_y = y
     powerup_timer = 300
 
-def apply_powerup(ptype):
+def apply_powerup(ptype, side):
     global ball_dx, ball_dy, powerup_effect, powerup_effect_timer
+    global left_paddle_height, right_paddle_height, left_paddle_timer, right_paddle_timer, left_shrink_timer, right_shrink_timer
     powerup_effect = ptype
-    powerup_effect_timer = 250
+    powerup_effect_timer = powerup_effect_duration
     if ptype == "FAST":
         ball_dx *= 1.3
         ball_dy *= 1.3
     elif ptype == "SLOW":
         ball_dx *= 0.7
         ball_dy *= 0.7
+    elif ptype == "PADDLE_EXPAND":
+        if side == "left":
+            left_paddle_height = int(PADDLE_HEIGHT * 1.5)
+            left_paddle_timer = powerup_effect_duration
+        else:
+            right_paddle_height = int(PADDLE_HEIGHT * 1.5)
+            right_paddle_timer = powerup_effect_duration
+    elif ptype == "PADDLE_SHRINK":
+        opp = "right" if side == "left" else "left"
+        if opp == "left":
+            left_paddle_height = int(PADDLE_HEIGHT * 0.6)
+            left_shrink_timer = powerup_effect_duration
+        else:
+            right_paddle_height = int(PADDLE_HEIGHT * 0.6)
+            right_shrink_timer = powerup_effect_duration
+    elif ptype == "SCORE_BONUS":
+        global player1_score, player2_score, game_state, winner
+        if side == "left":
+            player1_score += 1
+        else:
+            player2_score += 1
+        play_score_sound()
+        # check win
+        if player1_score >= WINNING_SCORE:
+            game_state = "gameover"
+            winner = PLAYER1_NAME
+            play_victory_sound()
+            on_game_over()
+        elif player2_score >= WINNING_SCORE:
+            game_state = "gameover"
+            winner = PLAYER2_NAME
+            play_victory_sound()
+            on_game_over()
+        else:
+            reset_ball(1 if side == "left" else -1)
+            ball_trail.clear()
+            game_state = "countdown"
+            global countdown_timer, countdown_value
+            countdown_timer = 90
+            countdown_value = 3
 
 def spawn_confetti():
     for _ in range(60):
@@ -758,6 +814,9 @@ def draw_settings():
         current_theme,
         "ON" if obstacles_enabled else "OFF",
         "ON" if powerups_enabled else "OFF",
+        ["Low", "Medium", "High"][ [0.1, 0.25, 0.5].index(powerup_spawn_freq) if powerup_spawn_freq in (0.1, 0.25, 0.5) else 1],
+        ["Short", "Medium", "Long"][ [150, 250, 400].index(powerup_effect_duration) if powerup_effect_duration in (150, 250, 400) else 1],
+        "ON" if classic_mode else "OFF",
         "ON" if music_enabled else "OFF",
     ]
     y = 470
@@ -1113,12 +1172,12 @@ def draw_game_scene():
     for y in range(0, HEIGHT, 30):
         draw_rectangle(WIDTH / 2 - 2, y, 4, 15)
     glColor3f(*NEON_GREEN)
-    draw_rectangle(left_x, left_y, PADDLE_WIDTH, PADDLE_HEIGHT)
+    draw_rectangle(left_x, left_y, PADDLE_WIDTH, left_paddle_height)
     if players_mode == "1 Player":
         glColor3f(*NEON_ORANGE)
     else:
         glColor3f(*NEON_MAGENTA)
-    draw_rectangle(right_x, right_y, PADDLE_WIDTH, PADDLE_HEIGHT)
+    draw_rectangle(right_x, right_y, PADDLE_WIDTH, right_paddle_height)
     # Obstacle
     if obstacles_enabled:
         glColor3f(*NEON_YELLOW)
@@ -1128,8 +1187,9 @@ def draw_game_scene():
         draw_rectangle(WIDTH/2 - 8, mid + gap, 16, HEIGHT - (mid + gap))
     # Power-up
     if powerup_active:
-        glColor3f(*NEON_YELLOW)
-        draw_rectangle(powerup_x - 10, powerup_y - 10, 20, 20)
+        colors = {"FAST": (1,0.3,0.3), "SLOW": (0.3,0.6,1), "PADDLE_EXPAND": (0.2,1,0.4), "PADDLE_SHRINK": (1,0.5,0.2), "SCORE_BONUS": (1,1,0)}
+        glColor3f(*colors.get(powerup_type, NEON_YELLOW))
+        draw_rectangle(powerup_x - 12, powerup_y - 12, 24, 24)
         glColor3f(*DARK)
         draw_text(powerup_x - 6, powerup_y - 4, powerup_type[0])
     glColor3f(*NEON_YELLOW)
@@ -1152,6 +1212,9 @@ def draw_game_scene():
     draw_text(WIDTH - 120, HEIGHT - 52, str(player2_score))
     glColor3f(*GRAY)
     draw_text_centered(HEIGHT - 45, "-")
+    if powerup_effect:
+        glColor3f(*NEON_YELLOW)
+        draw_text_centered(HEIGHT - 60, "Effect: " + powerup_effect)
     glColor3f(*NEON_CYAN)
     draw_text_centered(HEIGHT - 15, "PONG CHAMPIONSHIP")
     if game_state == "playing":
@@ -1330,8 +1393,8 @@ def update(value):
             right_y += ai_speed
         elif center > target_y + deadband:
             right_y -= ai_speed
-    left_y = max(0, min(HEIGHT - PADDLE_HEIGHT, left_y))
-    right_y = max(0, min(HEIGHT - PADDLE_HEIGHT, right_y))
+    left_y = max(0, min(HEIGHT - left_paddle_height, left_y))
+    right_y = max(0, min(HEIGHT - right_paddle_height, right_y))
     ball_x += ball_dx
     ball_y += ball_dy
     ball_trail.append((ball_x, ball_y))
@@ -1366,13 +1429,19 @@ def update(value):
         powerup_timer -= 1
         powerup_y += math.sin(powerup_timer * 0.1) * 0.3
         # collection
-        for (px, py) in ((left_x, left_y), (right_x, right_y)):
+        for side, (px, py, ph) in (("left", (left_x, left_y, left_paddle_height)), ("right", (right_x, right_y, right_paddle_height))):
             if (powerup_x >= px and powerup_x <= px + PADDLE_WIDTH and
-                    powerup_y >= py and powerup_y <= py + PADDLE_HEIGHT):
-                apply_powerup(powerup_type)
+                    powerup_y >= py and powerup_y <= py + ph):
+                apply_powerup(powerup_type, side)
                 play_powerup_sound()
                 spawn_particles(powerup_x, powerup_y, NEON_YELLOW, 14)
                 powerup_active = False
+                if DB_AVAILABLE:
+                    try:
+                        pname = PLAYER1_NAME if side == "left" else PLAYER2_NAME
+                        database.increment_powerups_collected(pname)
+                    except Exception:
+                        pass
                 break
         if powerup_timer <= 0:
             powerup_active = False
@@ -1386,31 +1455,48 @@ def update(value):
                 ball_dx /= 0.7
                 ball_dy /= 0.7
             powerup_effect = ""
+    # paddle timers
+    if left_paddle_timer > 0:
+        left_paddle_timer -= 1
+        if left_paddle_timer == 0:
+            left_paddle_height = PADDLE_HEIGHT
+    if right_paddle_timer > 0:
+        right_paddle_timer -= 1
+        if right_paddle_timer == 0:
+            right_paddle_height = PADDLE_HEIGHT
+    if left_shrink_timer > 0:
+        left_shrink_timer -= 1
+        if left_shrink_timer == 0:
+            left_paddle_height = PADDLE_HEIGHT
+    if right_shrink_timer > 0:
+        right_shrink_timer -= 1
+        if right_shrink_timer == 0:
+            right_paddle_height = PADDLE_HEIGHT
     if (ball_dx < 0 and ball_x - radius <= left_x + PADDLE_WIDTH
             and ball_x + radius >= left_x
             and ball_y + radius >= left_y
-            and ball_y - radius <= left_y + PADDLE_HEIGHT):
+            and ball_y - radius <= left_y + left_paddle_height):
         ball_x = left_x + PADDLE_WIDTH + radius
         ball_dx = min(ball_speed_cap, abs(ball_dx) + ball_speed_increment)
         difference = (ball_y - (left_y + PADDLE_HEIGHT / 2)) / (PADDLE_HEIGHT / 2)
         ball_dy = difference * 3
         play_hit_sound()
         spawn_particles(ball_x, ball_y, NEON_GREEN, 12)
-        if powerups_enabled and not powerup_active:
-            if random.random() < 0.25:
+        if (not classic_mode) and powerups_enabled and not powerup_active:
+            if random.random() < powerup_spawn_freq:
                 spawn_powerup(ball_x, ball_y)
     if (ball_dx > 0 and ball_x + radius >= right_x
             and ball_x - radius <= right_x + PADDLE_WIDTH
             and ball_y + radius >= right_y
-            and ball_y - radius <= right_y + PADDLE_HEIGHT):
+            and ball_y - radius <= right_y + right_paddle_height):
         ball_x = right_x - radius
         ball_dx = -min(ball_speed_cap, abs(ball_dx) + ball_speed_increment)
         difference = (ball_y - (right_y + PADDLE_HEIGHT / 2)) / (PADDLE_HEIGHT / 2)
         ball_dy = difference * 3
         play_hit_sound()
         spawn_particles(ball_x, ball_y, NEON_MAGENTA, 12)
-        if powerups_enabled and not powerup_active:
-            if random.random() < 0.25:
+        if (not classic_mode) and powerups_enabled and not powerup_active:
+            if random.random() < powerup_spawn_freq:
                 spawn_powerup(ball_x, ball_y)
     if ball_x + radius < 0:
         player2_score += 1
@@ -1646,6 +1732,7 @@ def load_settings():
     global music_enabled, sound_enabled, players_mode
     global obstacles_enabled, powerups_enabled, current_theme
     global current_track_index, muted, music_paused
+    global powerup_spawn_freq, powerup_effect_duration, classic_mode
     try:
         if os.path.isfile(SETTINGS_FILE):
             with open(SETTINGS_FILE, "r") as f:
@@ -1659,6 +1746,9 @@ def load_settings():
             players_mode = data.get("players_mode", players_mode)
             obstacles_enabled = bool(data.get("obstacles_enabled", obstacles_enabled))
             powerups_enabled = bool(data.get("powerups_enabled", powerups_enabled))
+            powerup_spawn_freq = float(data.get("powerup_spawn_freq", powerup_spawn_freq))
+            powerup_effect_duration = int(data.get("powerup_effect_duration", powerup_effect_duration))
+            classic_mode = bool(data.get("classic_mode", classic_mode))
             current_theme = data.get("theme", current_theme)
             apply_theme(current_theme)
             current_track_index = int(data.get("music_track_index", current_track_index))
@@ -1681,6 +1771,9 @@ def save_settings():
                 "theme": current_theme,
                 "obstacles_enabled": obstacles_enabled,
                 "powerups_enabled": powerups_enabled,
+                "powerup_spawn_freq": powerup_spawn_freq,
+                "powerup_effect_duration": powerup_effect_duration,
+                "classic_mode": classic_mode,
                 "music_track_index": current_track_index,
                 "muted": muted,
                 "music_paused": music_paused,
@@ -1824,9 +1917,14 @@ def keyboard_down(key, x, y):
             elif settings_selected == 7:
                 global powerups_enabled
                 powerups_enabled = not powerups_enabled
-            elif settings_selected == 8:
+            elif settings_selected == 10:
+                global classic_mode
+                classic_mode = not classic_mode
+                if classic_mode:
+                    powerups_enabled = False
+            elif settings_selected == 11:
                 toggle_music()
-            elif settings_selected == 9:
+            elif settings_selected == 12:
                 request_state_change("menu")
             save_settings()
         elif game_state == "history":
@@ -1965,6 +2063,18 @@ def special_down(key, x, y):
                 obstacles_enabled = not obstacles_enabled
             elif settings_selected == 7:
                 powerups_enabled = not powerups_enabled
+            elif settings_selected == 8:
+                freqs = [0.1, 0.25, 0.5]
+                i = freqs.index(powerup_spawn_freq) if powerup_spawn_freq in freqs else 1
+                powerup_spawn_freq = freqs[(i - 1) % len(freqs)]
+            elif settings_selected == 9:
+                durs = [150, 250, 400]
+                i = durs.index(powerup_effect_duration) if powerup_effect_duration in durs else 1
+                powerup_effect_duration = durs[(i - 1) % len(durs)]
+            elif settings_selected == 10:
+                classic_mode = not classic_mode
+                if classic_mode:
+                    powerups_enabled = False
             save_settings()
         elif key == GLUT_KEY_RIGHT:
             if settings_selected == 0:
@@ -1990,6 +2100,18 @@ def special_down(key, x, y):
                 obstacles_enabled = not obstacles_enabled
             elif settings_selected == 7:
                 powerups_enabled = not powerups_enabled
+            elif settings_selected == 8:
+                freqs = [0.1, 0.25, 0.5]
+                i = freqs.index(powerup_spawn_freq) if powerup_spawn_freq in freqs else 1
+                powerup_spawn_freq = freqs[(i + 1) % len(freqs)]
+            elif settings_selected == 9:
+                durs = [150, 250, 400]
+                i = durs.index(powerup_effect_duration) if powerup_effect_duration in durs else 1
+                powerup_effect_duration = durs[(i + 1) % len(durs)]
+            elif settings_selected == 10:
+                classic_mode = not classic_mode
+                if classic_mode:
+                    powerups_enabled = False
             save_settings()
     elif game_state == "paused":
         if key == GLUT_KEY_UP:

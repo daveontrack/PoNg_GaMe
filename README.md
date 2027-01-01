@@ -124,3 +124,9 @@ gameproject/
 - Open "Replays" from the main menu to browse previous matches.
 - Select a match and press Enter to watch it.
 - Controls during replay: Space pause/resume, R restart, +/- or Left/Right adjust speed, Backspace exit.
+
+## Power-Ups
+
+- Types: Speed Boost, Slow Ball, Paddle Expansion, Paddle Reduction, Score Bonus.
+- Settings control enable/disable, spawn frequency, effect duration, and Classic Mode.
+- Power-ups collected are tracked per player in the database.
