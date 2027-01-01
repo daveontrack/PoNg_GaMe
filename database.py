@@ -84,6 +84,19 @@ def initialize_database():
                 UNIQUE(player_name, achievement_key)
             )
         """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS replays (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player1 TEXT NOT NULL,
+                player2 TEXT NOT NULL,
+                score1 INTEGER NOT NULL,
+                score2 INTEGER NOT NULL,
+                winner TEXT NOT NULL,
+                difficulty TEXT NOT NULL,
+                match_date TEXT NOT NULL,
+                frames TEXT NOT NULL
+            )
+        """)
         conn.commit()
         _migrate(conn)
         conn.commit()
@@ -667,3 +680,48 @@ def get_achievement_count(player_name):
         return c
     except Exception:
         return 0
+
+
+def save_replay(player1, player2, score1, score2, winner, difficulty, frames):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        import datetime as _dt
+        import json as _json
+        now = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("INSERT INTO replays (player1, player2, score1, score2, winner, difficulty, match_date, frames) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (player1, player2, score1, score2, winner, difficulty, now, _json.dumps(frames)))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def get_replays(limit=50):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT id, player1, player2, score1, score2, winner, difficulty, match_date FROM replays ORDER BY match_date DESC LIMIT ?", (limit,))
+        rows = cur.fetchall()
+        conn.close()
+        return [{"id": r["id"], "player1": r["player1"], "player2": r["player2"], "score1": r["score1"], "score2": r["score2"], "winner": r["winner"], "difficulty": r["difficulty"], "date": r["match_date"]} for r in rows]
+    except Exception:
+        return []
+
+
+def get_replay(replay_id):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM replays WHERE id = ?", (replay_id,))
+        r = cur.fetchone()
+        conn.close()
+        if r:
+            import json as _json
+            return {"id": r["id"], "player1": r["player1"], "player2": r["player2"], "score1": r["score1"], "score2": r["score2"], "winner": r["winner"], "difficulty": r["difficulty"], "date": r["match_date"], "frames": _json.loads(r["frames"])}
+    except Exception:
+        pass
+    return None

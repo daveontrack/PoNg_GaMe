@@ -54,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Replays", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
 settings_selected = 0
@@ -131,6 +131,15 @@ shake_amp = 0
 countdown_timer = 0
 countdown_value = 0
 match_saved = False
+# Replay
+replay_frames = []
+replay_recording = False
+replay_data = None
+replay_index = 0
+replay_playing = False
+replay_speed = 1.0
+replay_list = []
+replay_selected = 0
 # Achievements
 p1_max_deficit = 0
 p2_max_deficit = 0
@@ -545,12 +554,13 @@ def reset_game_variables():
     global countdown_timer, countdown_value, match_saved
     global powerup_active, powerup_type, powerup_x, powerup_y, powerup_timer
     global powerup_effect, powerup_effect_timer
-    global p1_max_deficit, p2_max_deficit
+    global p1_max_deficit, p2_max_deficit, replay_frames
     countdown_timer = 0
     countdown_value = 0
     match_saved = False
     p1_max_deficit = 0
     p2_max_deficit = 0
+    replay_frames = []
     powerup_active = False
     powerup_type = ""
     powerup_timer = 0
@@ -879,6 +889,82 @@ def draw_player_stats():
     glColor3f(*GRAY)
     draw_text_centered(60, "Backspace/Enter: back")
 
+def load_replay_list():
+    global replay_list, replay_selected
+    if DB_AVAILABLE:
+        try:
+            replay_list = database.get_replays(50)
+        except Exception:
+            replay_list = []
+    else:
+        replay_list = []
+    replay_selected = 0
+
+def draw_replay_menu():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "REPLAY HISTORY", big=True)
+    if not replay_list:
+        glColor3f(*GRAY)
+        draw_text_centered(400, "No replays yet. Play a match!")
+    else:
+        y = 500
+        for i, r in enumerate(replay_list[:12]):
+            if i == replay_selected:
+                glColor3f(*NEON_YELLOW)
+                prefix = "> "
+            else:
+                glColor3f(*GRAY)
+                prefix = "  "
+            label = prefix + r["player1"] + " " + str(r["score1"]) + " - " + str(r["score2"]) + " " + r["player2"] + " (" + r["difficulty"] + ") " + r["date"]
+            draw_text(40, y, label[:95])
+            y -= 30
+    glColor3f(*GRAY)
+    draw_text_centered(120, "Up/Down: select   Enter: play   Backspace: back")
+
+def start_replay(rid):
+    global replay_data, replay_index, replay_playing, replay_speed
+    if not DB_AVAILABLE:
+        return
+    try:
+        replay_data = database.get_replay(rid)
+    except Exception:
+        replay_data = None
+    if replay_data:
+        replay_index = 0
+        replay_playing = True
+        replay_speed = 1.0
+        request_state_change("replay")
+
+def draw_replay():
+    global replay_index
+    if not replay_data or not replay_data.get("frames"):
+        glColor3f(*GRAY)
+        draw_text_centered(300, "No replay data")
+        return
+    frames = replay_data["frames"]
+    if replay_index >= len(frames):
+        replay_index = len(frames) - 1
+    f = frames[replay_index]
+    # draw field
+    draw_center_line()
+    # paddles
+    glColor3f(*NEON_GREEN)
+    draw_rectangle(30, f[2], PADDLE_WIDTH, PADDLE_HEIGHT)
+    glColor3f(*NEON_ORANGE)
+    draw_rectangle(WIDTH - 30 - PADDLE_WIDTH, f[3], PADDLE_WIDTH, PADDLE_HEIGHT)
+    # ball
+    glColor3f(*NEON_YELLOW)
+    draw_circle(f[0], f[1], 10)
+    # scores
+    glColor3f(*NEON_GREEN)
+    draw_text(60, HEIGHT - 40, replay_data["player1"] + " " + str(f[4]))
+    glColor3f(*NEON_ORANGE)
+    draw_text(WIDTH - 200, HEIGHT - 40, replay_data["player2"] + " " + str(f[5]))
+    glColor3f(*GRAY)
+    draw_text_centered(60, "Space: pause  R: restart  +/-: speed  Backspace: exit   Speed: " + str(replay_speed) + "x")
+    if not replay_playing:
+        draw_text_centered(300, "PAUSED")
+
 def draw_audio_settings():
     glColor3f(*NEON_CYAN)
     draw_text_centered(560, "AUDIO SETTINGS", big=True)
@@ -1138,7 +1224,7 @@ def update(value):
     global powerup_active, powerup_type, powerup_x, powerup_y, powerup_timer
     global powerup_effect, powerup_effect_timer
     global p1_max_deficit, p2_max_deficit
-    global achievement_notify_timer, achievement_notify_text
+    global achievement_notify_timer, achievement_notify_text, replay_index, replay_playing, replay_data
     global transition_state, transition_alpha, pending_state
     global anim_time, shake_timer
     global ball_trail
@@ -1184,6 +1270,16 @@ def update(value):
         achievement_notify_timer = 180
     if achievement_notify_timer > 0:
         achievement_notify_timer -= 1
+    if game_state == "replay":
+        global replay_index, replay_playing, replay_data
+        if replay_playing and replay_data and replay_data.get("frames"):
+            replay_index += replay_speed
+            if replay_index >= len(replay_data["frames"]):
+                replay_index = len(replay_data["frames"]) - 1
+                replay_playing = False
+        glutPostRedisplay()
+        glutTimerFunc(FRAME_DELAY, update, 0)
+        return
     if game_state == "countdown":
         global countdown_timer, countdown_value
         countdown_timer -= 1
@@ -1348,6 +1444,10 @@ def update(value):
             countdown_value = 3
             if countdown_beep_sound is not None:
                 play_sound(countdown_beep_sound)
+    # record replay frame
+    global replay_frames
+    if game_state == "playing":
+        replay_frames.append([round(ball_x, 1), round(ball_y, 1), round(left_y, 1), round(right_y, 1), player1_score, player2_score])
     glutPostRedisplay()
     glutTimerFunc(FRAME_DELAY, update, 0)
 
@@ -1424,6 +1524,11 @@ def on_game_over():
                 if cnt >= 8:
                     if database.unlock_achievement(winner, "arcade_legend"):
                         unlocked.append("arcade_legend")
+            # save replay
+            try:
+                database.save_replay(PLAYER1_NAME, PLAYER2_NAME, player1_score, player2_score, winner, difficulty, replay_frames)
+            except Exception:
+                pass
             # play sounds + queue notifications
             if unlocked:
                 play_sound(achievement_sound)
@@ -1586,7 +1691,7 @@ def save_settings():
 def keyboard_down(key, x, y):
     global game_state, winner, menu_selected, settings_selected, pause_selected
     global PLAYER1_NAME, PLAYER2_NAME, name_entry_target, name_buffer
-    global WINNING_SCORE, players_mode, obstacles_enabled, powerups_enabled, audio_selected
+    global WINNING_SCORE, players_mode, obstacles_enabled, powerups_enabled, audio_selected, replay_selected, replay_playing, replay_index, replay_speed
     if game_state == "name_entry":
         if key == b'\x1b':
             request_state_change("menu")
@@ -1658,7 +1763,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -1692,6 +1797,9 @@ def keyboard_down(key, x, y):
             elif menu_selected == 9:
                 request_state_change("achievements")
             elif menu_selected == 10:
+                load_replay_list()
+                request_state_change("replay_menu")
+            elif menu_selected == 11:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -1738,7 +1846,25 @@ def keyboard_down(key, x, y):
             elif audio_selected == 5:
                 request_state_change("menu")
             save_settings()
+        elif game_state == "replay_menu":
+            if replay_list and key == b"\r":
+                start_replay(replay_list[replay_selected]["id"])
+        elif game_state == "replay":
+            if key == b" ":
+                global replay_playing
+                replay_playing = not replay_playing
+            elif key in (b"r", b"R"):
+                global replay_index
+                replay_index = 0
+                replay_playing = True
+            elif key in (b"+", b"="):
+                global replay_speed
+                replay_speed = min(4.0, replay_speed + 0.25)
+            elif key in (b"-", b"_"):
+                replay_speed = max(0.25, replay_speed - 0.25)
         elif game_state == "audio_settings":
+            request_state_change("menu")
+        elif game_state in ("replay_menu", "replay"):
             request_state_change("menu")
         elif game_state == "tournament_menu":
             if key in (b'\r', b'\n'):
@@ -1802,7 +1928,7 @@ def keyboard_up(key, x, y):
 
 def special_down(key, x, y):
     global menu_selected, settings_selected, pause_selected, difficulty, WINNING_SCORE
-    global history_scroll, players_mode, obstacles_enabled, powerups_enabled, tournament_size, audio_selected
+    global history_scroll, players_mode, obstacles_enabled, powerups_enabled, tournament_size, audio_selected, replay_selected, replay_speed
     if game_state == "menu":
         if key == GLUT_KEY_UP:
             menu_selected = (menu_selected - 1) % len(menu_items)
@@ -1875,6 +2001,24 @@ def special_down(key, x, y):
             history_scroll = max(0, history_scroll - 1)
         elif key == GLUT_KEY_DOWN:
             history_scroll += 1
+    elif game_state == "replay_menu":
+        global replay_selected
+        if key == GLUT_KEY_UP:
+            if replay_list:
+                replay_selected = (replay_selected - 1) % len(replay_list)
+        elif key == GLUT_KEY_DOWN:
+            if replay_list:
+                replay_selected = (replay_selected + 1) % len(replay_list)
+        elif key == GLUT_KEY_LEFT:
+            pass
+        elif key == GLUT_KEY_RIGHT:
+            pass
+    elif game_state == "replay":
+        global replay_speed
+        if key == GLUT_KEY_LEFT:
+            replay_speed = max(0.25, replay_speed - 0.25)
+        elif key == GLUT_KEY_RIGHT:
+            replay_speed = min(4.0, replay_speed + 0.25)
     elif game_state == "audio_settings":
         global audio_selected
         if key == GLUT_KEY_UP:
@@ -1921,7 +2065,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -1947,6 +2091,10 @@ def display():
         draw_achievements()
     elif game_state == "audio_settings":
         draw_audio_settings()
+    elif game_state == "replay_menu":
+        draw_replay_menu()
+    elif game_state == "replay":
+        draw_replay()
     elif game_state == "name_entry":
         draw_name_entry()
     else:

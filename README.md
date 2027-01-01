@@ -118,3 +118,9 @@ gameproject/
 - Replace assets/background.mp3 with a real MP3 for background music. The game falls back to background.wav if MP3 is missing or invalid.
 - Missing or corrupted save files are handled gracefully and reset to defaults.
 "
+## Replay System
+
+- Each completed match is recorded automatically.
+- Open "Replays" from the main menu to browse previous matches.
+- Select a match and press Enter to watch it.
+- Controls during replay: Space pause/resume, R restart, +/- or Left/Right adjust speed, Backspace exit.
