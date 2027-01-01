@@ -49,6 +49,7 @@ SIDEBAR = """
   <a href="/history" class="{active_history}">Match History</a>
   <a href="/players" class="{active_players}">Player Stats</a>
   <a href="/tournaments" class="{active_tournaments}">Tournaments</a>
+  <a href="/achievements" class="{active_achievements}">Achievements</a>
 </div>
 """
 
@@ -63,6 +64,7 @@ def layout(page, title, body):
         active_history="active" if page=="history" else "",
         active_players="active" if page=="players" else "",
         active_tournaments="active" if page=="tournaments" else "",
+        active_achievements="active" if page=="achievements" else "",
     )
     return render_template_string("""
 <!doctype html><html><head><meta charset="utf-8"><title>""" + title + """</title>
@@ -218,6 +220,20 @@ def tournaments_page():
         body += '<p>No tournaments yet.</p>'
     body += '</div>'
     return layout("tournaments", "Tournaments", body)
+
+@app.route("/achievements")
+def achievements_page():
+    import database
+    database.initialize_database()
+    achs = database.get_all_achievements()
+    body = '<div class="section"><h3>Achievements</h3>'
+    body += '<table><tr><th>Player</th><th>Achievement</th><th>Date</th></tr>'
+    for a in achs:
+        body += '<tr><td>%s</td><td>%s</td><td>%s</td></tr>' % (a["player"], a["key"], a["date"][:16])
+    body += '</table></div>'
+    if not achs:
+        body += '<p>No achievements yet.</p>'
+    return layout("achievements", "Achievements", body)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=False)

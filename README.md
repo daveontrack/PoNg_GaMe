@@ -1,6 +1,6 @@
 # Pong Championship
 
-A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, and tournament mode.
+A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, tournament mode, achievements, and multiple themes.
 
 ## Requirements
 
@@ -48,10 +48,10 @@ Open http://127.0.0.1:5000
 - After each point: 3-2-1 countdown before play resumes
 - Power-ups may spawn on paddle hits (Fast/Slow ball)
 - Obstacles (center wall) toggle in Settings
-- Themes selectable in Settings
+- Themes selectable in Settings (Neon, Retro, Ice, Fire, Forest, Gold)
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
-- Match History / Leaderboard / Player Stats / Tournament: Up/Down or Left/Right as noted, Backspace/Enter back
+- Match History / Leaderboard / Player Stats / Tournament / Achievements: Backspace/Enter back
 
 ## Project Structure
 
@@ -69,7 +69,7 @@ gameproject/
 ## Database
 
 - SQLite file `pong_game.db` is created next to `database.py` on first run.
-- Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`.
+- Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`, `achievements`.
 - Each player has a unique ID, name, total matches, wins, losses, win percentage, and highest score.
 - Scores are saved automatically when a match ends. Duplicate saves are prevented.
 - Schema updates are applied safely without deleting existing records.
@@ -82,6 +82,7 @@ gameproject/
 - Match History: paginated list with search and difficulty filter.
 - Player Statistics: matches, wins, losses, win %, high score.
 - Tournaments: list of tournaments, participants, matches, and champions.
+- Achievements: list of unlocked achievements by player.
 - Charts: matches over time and wins vs losses by player.
 
 ## AI Opponent
@@ -96,6 +97,11 @@ gameproject/
 - Register player names one by one.
 - The bracket is generated and shown. Press Enter to play the next match.
 - Winners advance automatically. The final champion is shown at the end.
+
+## Achievements
+
+- Unlocked automatically based on performance (first win, 5 wins, 10 wins, score 10, tournament champion, beat AI on Hard).
+- View them in-game via the Achievements menu or in the dashboard.
 
 ## Notes
 

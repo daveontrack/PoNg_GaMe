@@ -72,6 +72,15 @@ def initialize_database():
                 FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
             )
         """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS achievements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_name TEXT NOT NULL,
+                achievement_key TEXT NOT NULL,
+                unlocked_date TEXT NOT NULL,
+                UNIQUE(player_name, achievement_key)
+            )
+        """)
         conn.commit()
         _migrate(conn)
         conn.commit()
@@ -564,3 +573,44 @@ def get_active_tournament_count():
         return c
     except Exception:
         return 0
+
+
+def unlock_achievement(player_name, achievement_key):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        import datetime as _dt
+        now = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("INSERT OR IGNORE INTO achievements (player_name, achievement_key, unlocked_date) VALUES (?, ?, ?)", (player_name, achievement_key, now))
+        conn.commit()
+        conn.close()
+        return cur.rowcount > 0
+    except Exception:
+        return False
+
+
+def get_player_achievements(player_name):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT achievement_key, unlocked_date FROM achievements WHERE player_name = ?", (player_name,))
+        rows = cur.fetchall()
+        conn.close()
+        return [{"key": r["achievement_key"], "date": r["unlocked_date"]} for r in rows]
+    except Exception:
+        return []
+
+
+def get_all_achievements():
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT player_name, achievement_key, unlocked_date FROM achievements ORDER BY unlocked_date DESC")
+        rows = cur.fetchall()
+        conn.close()
+        return [{"player": r["player_name"], "key": r["achievement_key"], "date": r["unlocked_date"]} for r in rows]
+    except Exception:
+        return []

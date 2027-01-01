@@ -54,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Tournament", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
 settings_selected = 0
@@ -131,6 +131,15 @@ shake_amp = 0
 countdown_timer = 0
 countdown_value = 0
 match_saved = False
+# Achievements
+ACHIEVEMENTS = {
+    "first_win": "First Victory",
+    "five_wins": "5 Wins",
+    "ten_wins": "10 Wins",
+    "high_scorer": "Score 10 in a Match",
+    "tournament_champ": "Tournament Champion",
+    "ai_beater_hard": "Beat AI on Hard",
+}
 # Tournament
 tournament_id = None
 tournament_size = 4
@@ -149,6 +158,8 @@ THEMES = {
     "Retro": {"P1": (0.0, 1.0, 0.0), "P2": (1.0, 1.0, 0.0), "AI": (1.0, 0.5, 0.0), "BALL": (1.0, 1.0, 1.0), "BG": (0.05, 0.02, 0.05)},
     "Ice": {"P1": (0.4, 0.8, 1.0), "P2": (0.8, 0.9, 1.0), "AI": (0.6, 0.7, 1.0), "BALL": (1.0, 1.0, 1.0), "BG": (0.02, 0.05, 0.12)},
     "Fire": {"P1": (1.0, 0.4, 0.0), "P2": (1.0, 0.2, 0.0), "AI": (1.0, 0.8, 0.0), "BALL": (1.0, 1.0, 0.6), "BG": (0.10, 0.02, 0.02)},
+    "Forest": {"P1": (0.2, 0.8, 0.3), "P2": (0.6, 0.9, 0.4), "AI": (0.4, 0.7, 0.2), "BALL": (0.9, 1.0, 0.9), "BG": (0.02, 0.08, 0.04)},
+    "Gold": {"P1": (1.0, 0.85, 0.2), "P2": (1.0, 0.7, 0.1), "AI": (0.9, 0.6, 0.0), "BALL": (1.0, 1.0, 0.8), "BG": (0.08, 0.06, 0.02)},
 }
 current_theme = "Neon"
 # Power-ups
@@ -372,6 +383,11 @@ def start_next_tournament_match():
             # tournament over
             global tournament_champion
             tournament_champion = winners[0] if winners else None
+            if DB_AVAILABLE and tournament_champion:
+                try:
+                    database.unlock_achievement(tournament_champion, "tournament_champ")
+                except Exception:
+                    pass
             if DB_AVAILABLE and tournament_id is not None:
                 try:
                     database.update_tournament_status(tournament_id, "completed", tournament_champion)
@@ -753,6 +769,33 @@ def draw_player_stats():
     if not rows:
         glColor3f(*GRAY)
         draw_text_centered(400, "No player stats yet. Play a match!")
+    glColor3f(*GRAY)
+    draw_text_centered(60, "Backspace/Enter: back")
+
+def draw_achievements():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "ACHIEVEMENTS", big=True)
+    y = 500
+    for pname in (PLAYER1_NAME, PLAYER2_NAME):
+        glColor3f(*NEON_YELLOW)
+        draw_text(40, y, pname)
+        y -= 24
+        if DB_AVAILABLE:
+            try:
+                achs = database.get_player_achievements(pname)
+            except Exception:
+                achs = []
+        else:
+            achs = []
+        keys = [a["key"] for a in achs]
+        for k, v in ACHIEVEMENTS.items():
+            if k in keys:
+                glColor3f(*NEON_GREEN)
+            else:
+                glColor3f(*GRAY)
+            draw_text(60, y, ("[X] " if k in keys else "[ ] ") + v)
+            y -= 20
+        y -= 10
     glColor3f(*GRAY)
     draw_text_centered(60, "Backspace/Enter: back")
 
@@ -1157,6 +1200,26 @@ def on_game_over():
     update_high_score()
     if not match_saved and DB_AVAILABLE:
         match_saved = True
+        # Achievements
+        try:
+            wstats = database.get_player_statistics(winner)
+            if wstats:
+                if wstats["wins"] >= 1:
+                    database.unlock_achievement(winner, "first_win")
+                if wstats["wins"] >= 5:
+                    database.unlock_achievement(winner, "five_wins")
+                if wstats["wins"] >= 10:
+                    database.unlock_achievement(winner, "ten_wins")
+            if winner == PLAYER1_NAME and player1_score >= 10:
+                database.unlock_achievement(winner, "high_scorer")
+            if winner == PLAYER2_NAME and player2_score >= 10:
+                database.unlock_achievement(winner, "high_scorer")
+            if players_mode == "1 Player" and difficulty == "Hard" and winner == PLAYER1_NAME:
+                database.unlock_achievement(winner, "ai_beater_hard")
+        except Exception:
+            pass
+        if in_tournament_match and tournament_champion is None:
+            pass
         diff = difficulty
         ws = WINNING_SCORE
         # save both players
@@ -1348,7 +1411,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -1378,6 +1441,8 @@ def keyboard_down(key, x, y):
             elif menu_selected == 7:
                 request_state_change("tournament_menu")
             elif menu_selected == 8:
+                request_state_change("achievements")
+            elif menu_selected == 9:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -1412,6 +1477,8 @@ def keyboard_down(key, x, y):
         elif game_state == "leaderboard":
             request_state_change("menu")
         elif game_state == "player_stats":
+            request_state_change("menu")
+        elif game_state == "achievements":
             request_state_change("menu")
         elif game_state == "tournament_menu":
             if key in (b'\r', b'\n'):
@@ -1572,7 +1639,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -1594,6 +1661,8 @@ def display():
         draw_tournament_bracket()
     elif game_state == "tournament_result":
         draw_tournament_result()
+    elif game_state == "achievements":
+        draw_achievements()
     elif game_state == "name_entry":
         draw_name_entry()
     else:
