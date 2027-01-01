@@ -1,10 +1,6 @@
 import sys
 import os
 import atexit
-try:
-    import graphics_demo as gd
-except Exception:
-    gd = None
 import random
 import json
 import datetime
@@ -58,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Replays", "Computer Graphics Demos", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Replays", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Power-Up Spawn", "Effect Duration", "Classic Mode", "Music", "Back"]
 settings_selected = 0
@@ -841,110 +837,6 @@ def draw_settings():
     draw_text_centered(120, "Up/Down: select   Left/Right: change value")
     draw_text_centered(95, "Enter: toggle   Backspace: back")
 
-def draw_cg_menu():
-    if gd is None:
-        glColor3f(*GRAY)
-        draw_text_centered(300, "graphics_demo module not available")
-        return
-    glColor3f(*NEON_CYAN)
-    draw_text_centered(560, "COMPUTER GRAPHICS DEMOS", big=True)
-    y = 500
-    for i, m in enumerate(gd.CG_MODES):
-        if i == gd.cg_selected:
-            glColor3f(*NEON_YELLOW)
-            prefix = "> "
-        else:
-            glColor3f(*GRAY)
-            prefix = "  "
-        draw_text(40, y, prefix + str(i+1) + ". " + m)
-        y -= 30
-    glColor3f(*GRAY)
-    draw_text_centered(120, "Up/Down: select   Enter: open   Backspace: back")
-
-def draw_cg_demo():
-    if gd is None:
-        glColor3f(*GRAY)
-        draw_text_centered(300, "graphics_demo module not available")
-        return
-    mode = gd.CG_MODES[gd.cg_mode_index]
-    glColor3f(*NEON_CYAN)
-    draw_text_centered(560, mode.upper(), big=True)
-    glColor3f(*GRAY)
-    draw_text_centered(520, "Left/Right: change mode   Backspace: back")
-    # 2D transformations demo
-    if mode == "Transformations":
-        glPushMatrix()
-        glTranslatef(WIDTH/2 + gd.tx, HEIGHT/2 + gd.ty, 0)
-        glRotatef(gd.rotation, 0, 0, 1)
-        glScalef(gd.scale, gd.scale, 1)
-        glColor3f(*NEON_GREEN)
-        glBegin(GL_QUADS)
-        glVertex2f(-40, -40); glVertex2f(40, -40); glVertex2f(40, 40); glVertex2f(-40, 40)
-        glEnd()
-        glPopMatrix()
-        glColor3f(*GRAY)
-        draw_text_centered(120, "Arrows: translate  R: rotate  +/-: scale")
-    elif mode == "Viewing Pipeline":
-        glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "Modelview: glMatrixMode(GL_MODELVIEW)")
-        draw_text(40, 450, "Projection: glMatrixMode(GL_PROJECTION)")
-        draw_text(40, 420, "Viewport: glViewport")
-        draw_text(40, 390, "Camera: gluLookAt")
-        draw_text(40, 360, "Camera pos: " + str(gd.cam_x) + "," + str(gd.cam_y) + "," + str(gd.cam_z))
-    elif mode == "Clipping Algorithms":
-        # draw clip window
-        glColor3f(*NEON_YELLOW)
-        glBegin(GL_LINE_LOOP)
-        glVertex2f(WIDTH/2 + gd.clip_xmin*50, HEIGHT/2 + gd.clip_ymin*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmax*50, HEIGHT/2 + gd.clip_ymin*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmax*50, HEIGHT/2 + gd.clip_ymax*50)
-        glVertex2f(WIDTH/2 + gd.clip_xmin*50, HEIGHT/2 + gd.clip_ymax*50)
-        glEnd()
-        # original line
-        glColor3f(*NEON_MAGENTA)
-        glBegin(GL_LINES)
-        glVertex2f(WIDTH/2 + gd.clip_line[0][0]*50, HEIGHT/2 + gd.clip_line[0][1]*50)
-        glVertex2f(WIDTH/2 + gd.clip_line[1][0]*50, HEIGHT/2 + gd.clip_line[1][1]*50)
-        glEnd()
-        glColor3f(*GRAY)
-        draw_text(40, 120, "Cohen-Sutherland: region codes and clipped segment")
-    elif mode == "Projection":
-        glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "0: Orthographic  1: Perspective  2: Oblique (simulated)")
-        draw_text(40, 450, "Current: " + str(gd.proj_mode))
-        # simple shape
-        glPushMatrix()
-        glTranslatef(WIDTH/2, HEIGHT/2, 0)
-        glRotatef(gd.anim_angle, 0, 0, 1)
-        glColor3f(*NEON_ORANGE)
-        glBegin(GL_TRIANGLES)
-        glVertex2f(0, 60); glVertex2f(-50, -40); glVertex2f(50, -40)
-        glEnd()
-        glPopMatrix()
-    elif mode == "3D Objects":
-        glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "3D objects: Cube, Tetrahedron, Octahedron, Dodecahedron, Icosahedron")
-        draw_text(40, 450, "Quadrics: Sphere, Cylinder")
-        draw_text(40, 420, "Rendering: Wireframe / Solid")
-    elif mode == "Lighting and Attenuation":
-        glColor3f(*NEON_GREEN)
-        draw_text(40, 480, "Point, directional, and spotlight sources")
-        draw_text(40, 450, "Ambient, diffuse, specular; radial/angular attenuation")
-    elif mode == "Animation and Double Buffering":
-        glPushMatrix()
-        glTranslatef(WIDTH/2, HEIGHT/2, 0)
-        glRotatef(gd.anim_angle, 0, 0, 1)
-        glColor3f(*NEON_MAGENTA)
-        glBegin(GL_TRIANGLES)
-        glVertex2f(0, 60); glVertex2f(-50, -40); glVertex2f(50, -40)
-        glEnd()
-        glPopMatrix()
-        glColor3f(*GRAY)
-        draw_text(40, 120, "Double buffering via GLUT_DOUBLE and glutSwapBuffers")
-    else:
-        glColor3f(*GRAY)
-        draw_text_centered(300, "Demo coming soon")
-
 def draw_name_entry():
     glColor3f(*NEON_CYAN)
     draw_text_centered(500, "ENTER PLAYER NAMES", big=True)
@@ -1442,12 +1334,6 @@ def update(value):
         achievement_notify_timer = 180
     if achievement_notify_timer > 0:
         achievement_notify_timer -= 1
-    if game_state == "cg_demo":
-        if gd is not None:
-            gd.update_cg()
-        glutPostRedisplay()
-        glutTimerFunc(FRAME_DELAY, update, 0)
-        return
     if game_state == "replay":
         global replay_index, replay_playing, replay_data
         if replay_playing and replay_data and replay_data.get("frames"):
@@ -1971,7 +1857,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay", "cg_menu", "cg_demo"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -2008,8 +1894,6 @@ def keyboard_down(key, x, y):
                 load_replay_list()
                 request_state_change("replay_menu")
             elif menu_selected == 11:
-                request_state_change("cg_menu")
-            elif menu_selected == 12:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -2052,26 +1936,6 @@ def keyboard_down(key, x, y):
             request_state_change("menu")
         elif game_state == "achievements":
             request_state_change("menu")
-        elif game_state == "cg_menu":
-            if gd is not None and key == b"\r":
-                gd.cg_mode_index = gd.cg_selected
-                request_state_change("cg_demo")
-        elif game_state == "cg_demo":
-            if gd is not None:
-                if key in (b"r", b"R"):
-                    gd.rotation = (gd.rotation + 15) % 360
-                elif key in (b"+", b"="):
-                    gd.scale = min(3.0, gd.scale + 0.1)
-                elif key in (b"-", b"_"):
-                    gd.scale = max(0.2, gd.scale - 0.1)
-                elif key in (b"a", b"A"):
-                    gd.tx -= 10
-                elif key in (b"d", b"D"):
-                    gd.tx += 10
-                elif key in (b"w", b"W"):
-                    gd.ty += 10
-                elif key in (b"s", b"S"):
-                    gd.ty -= 10
         elif game_state == "audio_settings":
             global audio_selected
             if audio_selected == 2:
@@ -2099,7 +1963,7 @@ def keyboard_down(key, x, y):
                 replay_speed = max(0.25, replay_speed - 0.25)
         elif game_state == "audio_settings":
             request_state_change("menu")
-        elif game_state in ("replay_menu", "replay", "cg_menu", "cg_demo"):
+        elif game_state in ("replay_menu", "replay"):
             request_state_change("menu")
         elif game_state == "tournament_menu":
             if key in (b'\r', b'\n'):
@@ -2278,23 +2142,6 @@ def special_down(key, x, y):
             replay_speed = max(0.25, replay_speed - 0.25)
         elif key == GLUT_KEY_RIGHT:
             replay_speed = min(4.0, replay_speed + 0.25)
-    elif game_state == "cg_menu":
-        if key == GLUT_KEY_UP:
-            if gd is not None:
-                gd.cg_selected = (gd.cg_selected - 1) % len(gd.CG_MODES)
-        elif key == GLUT_KEY_DOWN:
-            if gd is not None:
-                gd.cg_selected = (gd.cg_selected + 1) % len(gd.CG_MODES)
-    elif game_state == "cg_demo":
-        if gd is not None:
-            if key == GLUT_KEY_LEFT:
-                gd.cg_prev_mode()
-            elif key == GLUT_KEY_RIGHT:
-                gd.cg_next_mode()
-            elif key == GLUT_KEY_UP:
-                gd.ty += 10
-            elif key == GLUT_KEY_DOWN:
-                gd.ty -= 10
     elif game_state == "audio_settings":
         global audio_selected
         if key == GLUT_KEY_UP:
@@ -2341,7 +2188,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay", "cg_menu", "cg_demo"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings", "replay_menu", "replay"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -2371,10 +2218,6 @@ def display():
         draw_replay_menu()
     elif game_state == "replay":
         draw_replay()
-    elif game_state == "cg_menu":
-        draw_cg_menu()
-    elif game_state == "cg_demo":
-        draw_cg_demo()
     elif game_state == "name_entry":
         draw_name_entry()
     else:

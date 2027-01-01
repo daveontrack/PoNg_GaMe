@@ -130,9 +130,3 @@ gameproject/
 - Types: Speed Boost, Slow Ball, Paddle Expansion, Paddle Reduction, Score Bonus.
 - Settings control enable/disable, spawn frequency, effect duration, and Classic Mode.
 - Power-ups collected are tracked per player in the database.
-
-## Computer Graphics Demonstrations
-
-- New main-menu option "Computer Graphics Demos".
-- Modes: viewing pipeline, transformations, window-to-viewport, clipping, projection, 3D objects, rendering styles, lighting, animation.
-- Controls shown on each demo screen.
