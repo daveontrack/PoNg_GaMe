@@ -1,132 +1,181 @@
-# Pong Championship
+# 🏓 Pong Championship
 
-A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, tournament mode, achievements, themes, and advanced audio.
+A modern arcade Pong game built with **Python**, **PyOpenGL**, **GLUT**, and **Pygame**.  
+It includes AI, tournaments, achievements, power-ups, replays, audio, SQLite stats, and a web dashboard.
 
-## Requirements
+![Python](https://img.shields.io/badge/Python-3.x-blue)
+![OpenGL](https://img.shields.io/badge/OpenGL-GLUT-green)
+![Pygame](https://img.shields.io/badge/Pygame-mixer-orange)
+![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
-- Python 3.x (tested with 3.15)
-- Virtual environment with dependencies installed
+---
 
-## Installation
+## ✨ Features
+
+- 🎮 **Classic Pong** with smooth gameplay
+- 🤖 **AI opponent** (Easy / Medium / Hard)
+- 👥 **Two-player mode**
+- 🏆 **Tournaments** (4 / 8 / 16 players)
+- 🏅 **Achievements** with in-game notifications
+- ⚡ **Power-ups** (Speed, Slow, Paddle Expand, Paddle Shrink, Score Bonus)
+- 🔁 **Match replays** with pause, restart, and speed control
+- 🎵 **Advanced audio** (multiple tracks, mute, volumes)
+- 🎨 **Themes** (Neon, Retro, Ice, Fire, Forest, Gold)
+- 📊 **SQLite stats** and **Flask dashboard**
+- 💾 **Persistent settings** (`settings.json`)
+
+---
+
+## 📦 Installation
 
 ```bash
 python -m venv venv
+
 # Windows
 venv\Scripts\python.exe -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce flask
-# Linux/macOS
+
+# Linux / macOS
 venv/bin/python -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce flask
 ```
 
-## Run the Game
+---
+
+## ▶️ Run the Game
 
 ```bash
 # Windows
 venv\Scripts\python.exe pong1.py
-# Linux/macOS
+
+# Linux / macOS
 venv/bin/python pong1.py
 ```
 
-## Run the Dashboard
+## 📊 Run the Dashboard
 
 ```bash
 # Windows
 venv\Scripts\python.exe db_viewer.py
-# Linux/macOS
+
+# Linux / macOS
 venv/bin/python db_viewer.py
 ```
 
-Open http://127.0.0.1:5000
+Open: **http://127.0.0.1:5000**
 
-## Controls
+---
 
-- Main menu: Up/Down navigate, Enter select, Backspace back, Esc exit
-- Game: W/S move Player 1, Up/Down (or Page Up/Down) move Player 2
-- Pause: SPACE or P
-- Restart: R (from menu, paused, or game over)
-- Music: M toggle, +/- volume, track switching in Audio
-- Sound effects: Shift+S toggle, [ and ] volume
-- After each point: 3-2-1 countdown before play resumes
-- Power-ups may spawn on paddle hits (Fast/Slow ball)
-- Obstacles (center wall) toggle in Settings
-- Themes selectable in Settings
-- Name entry: type name, Enter confirm, Backspace delete
-- Settings: Up/Down select, Left/Right change value, Enter toggle
-- Audio Settings: Up/Down select, Left/Right change volume/track, Enter toggle
-- Match History / Leaderboard / Player Stats / Tournament / Achievements: Backspace/Enter back
+## 🎮 Controls
 
-## Project Structure
+| Action | Keys |
+|---|---|
+| Menu navigate | Up / Down |
+| Select | Enter |
+| Back | Backspace |
+| Exit | Esc |
+| Player 1 move | W / S |
+| Player 2 move | Up / Down (or Page Up / Down) |
+| Pause | Space or P |
+| Restart | R |
+| Music toggle | M |
+| Music volume | + / - |
+| Sound effects toggle | Shift + S |
+| Sound volume | [ / ] |
+
+---
+
+## 🗂️ Project Structure
 
 ```
 gameproject/
-  venv/
-  pong1.py
-  database.py
-  db_viewer.py
-  pong_game.db   (created automatically)
-  assets/
-  README.md
+├── pong1.py          # Main game
+├── database.py       # SQLite layer
+├── db_viewer.py      # Flask dashboard
+├── assets/           # Audio files
+├── docs/             # Lecture documents
+├── README.md
+└── venv/
 ```
 
-## Database
+---
 
-- SQLite file `pong_game.db` is created next to `database.py` on first run.
-- Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`, `achievements`.
-- Each player has a unique ID, name, total matches, wins, losses, win percentage, highest score, AI wins, and streaks.
-- Scores are saved automatically when a match ends. Duplicate saves are prevented.
-- Schema updates are applied safely without deleting existing records.
-- Missing or corrupted database is recreated automatically.
+## 🗄️ Database
 
-## Dashboard Features
+- File: `pong_game.db` (created automatically)
+- Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`, `achievements`, `replays`
+- Safe migrations. No duplicate records. Missing/corrupt DB is recreated.
 
-- Overview: total players, total matches, total wins, highest score, recent matches, tournament counts.
-- Leaderboard: rankings with sort by wins, highest score, or win percentage, plus search.
-- Match History: paginated list with search and difficulty filter.
-- Player Statistics: matches, wins, losses, win %, high score.
-- Tournaments: list of tournaments, participants, matches, and champions.
-- Achievements: list of unlocked achievements by player.
-- Charts: matches over time and wins vs losses by player.
+---
 
-## AI Opponent
+## 🤖 AI Opponent
 
-- Choose 1 Player mode in Settings or the Mode menu item.
-- Difficulty Easy, Medium, Hard changes AI speed and accuracy.
+- Mode: **1 Player**
+- Difficulties: **Easy**, **Medium**, **Hard**
 
-## Tournament Mode
+---
 
-- Open Tournament from the main menu.
-- Choose size 4, 8, or 16 with Left/Right, then press Enter.
-- Register player names one by one.
-- The bracket is generated and shown. Press Enter to play the next match.
-- Winners advance automatically. The final champion is shown at the end.
+## 🏆 Tournament Mode
 
-## Achievements
+1. Open **Tournament** from the main menu.
+2. Choose size (4 / 8 / 16).
+3. Register player names.
+4. Play matches. Winners advance automatically.
 
-- Unlocked automatically based on performance.
-- Includes: first win, 5 wins, 10 wins, score 10, perfect game, comeback, 3-win streak, AI master, tournament champion, unbeaten champion, veteran (50 matches), arcade legend (8 achievements).
-- Notifications appear in-game with animation.
-- View them in-game via the Achievements menu or in the dashboard.
+---
 
-## Audio
+## 🏅 Achievements
 
-- Multiple music tracks with next/previous controls.
-- Separate music and sound effects volume.
-- Mute/unmute and pause/play.
-- Settings persist across restarts.
+Unlocked automatically for milestones such as:
+- First win
+- 5 / 10 wins
+- Score 10 in a match
+- Perfect game
+- Comeback victory
+- 3-win streak
+- AI Master (10 wins vs AI)
+- Tournament Champion
+- Unbeaten Champion
+- Veteran (50 matches)
+- Arcade Legend (8 achievements)
 
-## Notes
+---
 
-- Replace assets/background.mp3 with a real MP3 for background music. The game falls back to background.wav if MP3 is missing or invalid.
-- Missing or corrupted save files are handled gracefully and reset to defaults.
+## ⚡ Power-Ups
+
+- Speed Boost
+- Slow Ball
+- Paddle Expansion
+- Paddle Reduction
+- Score Bonus
+
+Settings control: enable/disable, spawn rate, duration, and Classic Mode.
+
+---
+
+## 🔁 Replay System
+
+- Every match is recorded automatically.
+- Open **Replays** from the main menu.
+- Controls: **Space** pause, **R** restart, **+/-** speed, **Backspace** exit.
+
+---
+
+## 🎵 Audio
+
+- Multiple background tracks with next/previous
+- Separate music and SFX volumes
+- Mute and pause/play
+- Settings persist across restarts
+
+---
+
+## 📝 Notes
+
+- Replace `assets/background.mp3` with a real MP3 if desired. WAV fallback works.
+- Missing or corrupt save files reset to defaults safely.
+
+---
+
+## 📄 License
+
+MIT License. See `LICENSE` file if present.
 "
-## Replay System
-
-- Each completed match is recorded automatically.
-- Open "Replays" from the main menu to browse previous matches.
-- Select a match and press Enter to watch it.
-- Controls during replay: Space pause/resume, R restart, +/- or Left/Right adjust speed, Backspace exit.
-
-## Power-Ups
-
-- Types: Speed Boost, Slow Ball, Paddle Expansion, Paddle Reduction, Score Bonus.
-- Settings control enable/disable, spawn frequency, effect duration, and Classic Mode.
-- Power-ups collected are tracked per player in the database.
