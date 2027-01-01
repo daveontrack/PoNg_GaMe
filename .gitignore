@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 venv/
+settings.json
+stats.json
+match_history.txt
+highscore.txt
