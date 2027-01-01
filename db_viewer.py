@@ -84,6 +84,16 @@ HTML = r"""
 </div>
 
 <div class="card">
+<h2>Player Statistics</h2>
+<table>
+<tr><th>Player</th><th>Matches</th><th>Wins</th><th>Losses</th><th>Win %</th><th>High Score</th></tr>
+{% for r in player_stats %}
+<tr><td>{{ r['name'] }}</td><td>{{ r['matches'] }}</td><td>{{ r['wins'] }}</td><td>{{ r['losses'] }}</td><td>{{ "%.1f"|format(r['win_pct']) }}</td><td>{{ r['highest'] }}</td></tr>
+{% endfor %}
+</table>
+</div>
+
+<div class="card">
 <h2>Match History (latest first)</h2>
 <table>
 <tr><th>Date</th><th>Player</th><th>Score</th><th>Opponent</th><th>Result</th><th>Difficulty</th></tr>
@@ -158,6 +168,30 @@ def fetch_leaderboard():
     return rows
 
 
+def fetch_player_stats():
+    conn = get_conn()
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT player_name, total_matches, total_wins, total_losses, highest_score FROM players ORDER BY total_wins DESC, highest_score DESC")
+        rows = []
+        for r in cur.fetchall():
+            m = r["total_matches"] or 0
+            w = r["total_wins"] or 0
+            pct = (w / m * 100.0) if m > 0 else 0.0
+            rows.append({
+                "name": r["player_name"],
+                "matches": m,
+                "wins": w,
+                "losses": r["total_losses"] or 0,
+                "highest": r["highest_score"] or 0,
+                "win_pct": pct,
+            })
+    except Exception:
+        rows = []
+    conn.close()
+    return rows
+
 def fetch_history():
     conn = get_conn()
     conn.row_factory = sqlite3.Row
@@ -180,8 +214,10 @@ def index():
     cols, rows = fetch_table(table, search, sort, order)
     leaderboard = fetch_leaderboard()
     history = fetch_history()
+    player_stats = fetch_player_stats()
     return render_template_string(HTML, table=table, search=search, sort=sort, order=order,
-                                 cols=cols, rows=rows, leaderboard=leaderboard, history=history)
+                                 cols=cols, rows=rows, leaderboard=leaderboard, history=history,
+                                 player_stats=player_stats)
 
 
 if __name__ == "__main__":

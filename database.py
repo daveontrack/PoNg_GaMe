@@ -39,12 +39,31 @@ def initialize_database():
             )
         """)
         conn.commit()
+        _migrate(conn)
+        conn.commit()
         conn.close()
     except Exception:
         try:
             conn.close()
         except Exception:
             pass
+
+
+def _migrate(conn):
+    cur = conn.cursor()
+    def cols(table):
+        cur.execute("PRAGMA table_info(" + table + ")")
+        return [r[1] for r in cur.fetchall()]
+    expected_players = ["id", "player_name", "total_matches", "total_wins", "total_losses", "highest_score"]
+    expected_scores = ["id", "player_name", "score", "opponent", "difficulty", "winning_score", "result", "match_date"]
+    for col in expected_players:
+        if col not in cols("players") and col != "id":
+            ctype = "INTEGER" if col in ("total_matches", "total_wins", "total_losses", "highest_score") else "TEXT"
+            cur.execute("ALTER TABLE players ADD COLUMN " + col + " " + ctype)
+    for col in expected_scores:
+        if col not in cols("scores") and col != "id":
+            ctype = "INTEGER" if col in ("score", "winning_score") else "TEXT"
+            cur.execute("ALTER TABLE scores ADD COLUMN " + col + " " + ctype)
 
 
 def save_score(player_name, score, opponent, difficulty, winning_score, result):
@@ -195,13 +214,42 @@ def get_player_statistics(player_name):
         row = cur.fetchone()
         conn.close()
         if row:
+            matches = row["total_matches"] or 0
+            wins = row["total_wins"] or 0
+            pct = (wins / matches * 100.0) if matches > 0 else 0.0
             return {
                 "name": row["player_name"],
-                "matches": row["total_matches"],
-                "wins": row["total_wins"],
-                "losses": row["total_losses"],
-                "highest": row["highest_score"],
+                "matches": matches,
+                "wins": wins,
+                "losses": row["total_losses"] or 0,
+                "highest": row["highest_score"] or 0,
+                "win_pct": pct,
             }
     except Exception:
         pass
     return None
+
+def get_all_player_stats():
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM players ORDER BY total_wins DESC, highest_score DESC")
+        rows = cur.fetchall()
+        conn.close()
+        result = []
+        for r in rows:
+            matches = r["total_matches"] or 0
+            wins = r["total_wins"] or 0
+            pct = (wins / matches * 100.0) if matches > 0 else 0.0
+            result.append({
+                "name": r["player_name"],
+                "matches": matches,
+                "wins": wins,
+                "losses": r["total_losses"] or 0,
+                "highest": r["highest_score"] or 0,
+                "win_pct": pct,
+            })
+        return result
+    except Exception:
+        return []

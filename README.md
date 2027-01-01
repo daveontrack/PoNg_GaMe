@@ -40,7 +40,7 @@ venv/bin/python pong1.py
 - Themes selectable in Settings
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
-- Match History / Leaderboard: Up/Down scroll, Backspace/Enter back
+- Match History / Leaderboard / Player Stats: Up/Down scroll, Backspace/Enter back
 
 ## Project Structure
 
@@ -65,12 +65,21 @@ venv\Scripts\python.exe db_viewer.py
 
 Open http://127.0.0.1:5000
 
+The dashboard shows tables, leaderboard, match history, and player statistics with win percentage.
+
 ## Database
 
 - SQLite file `pong_game.db` is created next to `database.py` on first run.
 - Tables: `scores`, `players`.
-- Scores are saved automatically when a match ends.
+- Each player has a unique ID, name, total matches, wins, losses, win percentage, and highest score.
+- Scores are saved automatically when a match ends. Duplicate saves are prevented.
+- Schema updates are applied safely without deleting existing records.
 - Missing or corrupted database is recreated automatically.
+
+## Player Statistics
+
+- In-game: open Player Stats from the main menu to see all players' matches, wins, losses, win %, and high score.
+- Dashboard: the Player Statistics card shows the same data.
 
 ## Notes
 

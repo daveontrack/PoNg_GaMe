@@ -54,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
 settings_selected = 0
@@ -622,6 +622,39 @@ def draw_leaderboard():
     glColor3f(*GRAY)
     draw_text_centered(60, "Backspace/Enter: back")
 
+def draw_player_stats():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "PLAYER STATISTICS", big=True)
+    glColor3f(*NEON_YELLOW)
+    draw_text(40, 520, "Player")
+    draw_text(200, 520, "Matches")
+    draw_text(300, 520, "Wins")
+    draw_text(380, 520, "Losses")
+    draw_text(470, 520, "Win %")
+    draw_text(560, 520, "High Score")
+    if DB_AVAILABLE:
+        try:
+            rows = database.get_all_player_stats()
+        except Exception:
+            rows = []
+    else:
+        rows = []
+    y = 490
+    for r in rows:
+        glColor3f(*WHITE)
+        draw_text(40, y, str(r["name"])[:14])
+        draw_text(200, y, str(r["matches"]))
+        draw_text(300, y, str(r["wins"]))
+        draw_text(380, y, str(r["losses"]))
+        draw_text(470, y, "{:.1f}".format(r["win_pct"]))
+        draw_text(560, y, str(r["highest"]))
+        y -= 28
+    if not rows:
+        glColor3f(*GRAY)
+        draw_text_centered(400, "No player stats yet. Play a match!")
+    glColor3f(*GRAY)
+    draw_text_centered(60, "Backspace/Enter: back")
+
 def read_match_history_lines():
     global history_items
     if not os.path.isfile(MATCH_HISTORY_FILE):
@@ -1148,7 +1181,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -1174,6 +1207,8 @@ def keyboard_down(key, x, y):
                 read_match_history_lines()
                 request_state_change("history")
             elif menu_selected == 6:
+                request_state_change("player_stats")
+            elif menu_selected == 7:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -1206,6 +1241,8 @@ def keyboard_down(key, x, y):
         elif game_state == "history":
             request_state_change("menu")
         elif game_state == "leaderboard":
+            request_state_change("menu")
+        elif game_state == "player_stats":
             request_state_change("menu")
         elif game_state == "paused":
             if pause_selected == 0:
@@ -1334,7 +1371,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "name_entry"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -1346,6 +1383,8 @@ def display():
         draw_history()
     elif game_state == "leaderboard":
         draw_leaderboard()
+    elif game_state == "player_stats":
+        draw_player_stats()
     elif game_state == "name_entry":
         draw_name_entry()
     else:
