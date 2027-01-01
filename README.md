@@ -12,9 +12,9 @@ A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQ
 ```bash
 python -m venv venv
 # Windows
-venv\Scripts\python.exe -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce
+venv\Scripts\python.exe -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce flask
 # Linux/macOS
-venv/bin/python -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce
+venv/bin/python -m pip install PyOpenGL PyOpenGL_accelerate pygame-ce flask
 ```
 
 ## Run
@@ -35,6 +35,9 @@ venv/bin/python pong1.py
 - Music: M toggle, +/- volume
 - Sound effects: Shift+S toggle, [ and ] volume
 - After each point: 3-2-1 countdown before play resumes
+- Power-ups may spawn on paddle hits (Fast/Slow ball)
+- Obstacles (center wall) toggle in Settings
+- Themes selectable in Settings
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
 - Match History / Leaderboard: Up/Down scroll, Backspace/Enter back
@@ -46,14 +49,9 @@ gameproject/
   venv/
   pong1.py
   database.py
+  db_viewer.py
   pong_game.db   (created automatically)
   assets/
-    background.mp3
-    paddle_hit.wav
-    wall_hit.wav
-    score.wav
-    victory.wav
-    countdown_beep.wav
   README.md
 ```
 
