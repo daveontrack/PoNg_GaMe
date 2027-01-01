@@ -1360,7 +1360,7 @@ def keyboard_down(key, x, y):
                 if name_buffer.strip():
                     PLAYER1_NAME = name_buffer.strip()
                 if players_mode == "1 Player":
-                    PLAYER2_NAME = "AI"
+                    PLAYER2_NAME = "Computer"
                     name_entry_target = 1
                     name_buffer = ""
                     reset_game_variables()
