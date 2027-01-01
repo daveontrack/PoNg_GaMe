@@ -1288,6 +1288,7 @@ def update(value):
     global powerup_effect, powerup_effect_timer
     global p1_max_deficit, p2_max_deficit
     global achievement_notify_timer, achievement_notify_text, replay_index, replay_playing, replay_data
+    global left_paddle_height, right_paddle_height, left_paddle_timer, right_paddle_timer, left_shrink_timer, right_shrink_timer
     global transition_state, transition_alpha, pending_state
     global anim_time, shake_timer
     global ball_trail
