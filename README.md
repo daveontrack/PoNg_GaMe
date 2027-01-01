@@ -168,6 +168,14 @@ Settings control: enable/disable, spawn rate, duration, and Classic Mode.
 
 ---
 
+## 🎬 In-Game Animations
+
+- Ball trail
+- Paddle-hit particles
+- Screen shake on win
+- Confetti on victory
+- Animated countdown and game-over screens
+
 ## 📝 Notes
 
 - Replace `assets/background.mp3` with a real MP3 if desired. WAV fallback works.
