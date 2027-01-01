@@ -54,7 +54,7 @@ ball_speed_cap = 6.0
 PADDLE_SPEED = 8
 players_mode = "2 Players"
 
-menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Exit"]
+menu_items = ["Start Game", "Mode: 2 Players", "Instructions", "Settings", "Audio", "Leaderboard", "Match History", "Player Stats", "Tournament", "Achievements", "Exit"]
 menu_selected = 0
 settings_items = ["Music Volume", "Sound Effects", "Difficulty", "Winning Score", "Players", "Theme", "Obstacles", "Power-ups", "Music", "Back"]
 settings_selected = 0
@@ -175,10 +175,20 @@ powerups_enabled = True
 # extra sounds
 powerup_sound = None
 obstacle_sound = None
+menu_nav_sound = None
+lose_sound = None
+achievement_sound = None
+# Music tracks
+music_tracks = ["background.wav", "track2.wav", "track3.wav"]
+current_track_index = 0
+music_paused = False
+muted = False
+audio_items = ["Music Volume", "Sound Effects Volume", "Mute", "Pause Music", "Track", "Back"]
+audio_selected = 0
 
 def initialize_audio():
     global mixer_initialized, music_loaded
-    global paddle_hit_sound, wall_hit_sound, score_sound, victory_sound, countdown_beep_sound, powerup_sound, obstacle_sound
+    global paddle_hit_sound, wall_hit_sound, score_sound, victory_sound, countdown_beep_sound, powerup_sound, obstacle_sound, menu_nav_sound, lose_sound, achievement_sound
     if not PYGAME_AVAILABLE:
         return
     try:
@@ -204,19 +214,84 @@ def initialize_audio():
     countdown_beep_sound = load_sound("countdown_beep.wav")
     powerup_sound = load_sound("powerup.wav")
     obstacle_sound = load_sound("obstacle_hit.wav")
-    music_candidates = [os.path.join(ASSETS_DIR, "background.mp3"), os.path.join(ASSETS_DIR, "background.wav")]
-    for music_path in music_candidates:
-        if not os.path.isfile(music_path):
-            continue
-        try:
-            pygame.mixer.music.load(music_path)
+    menu_nav_sound = load_sound("menu_nav.wav")
+    lose_sound = load_sound("lose.wav")
+    achievement_sound = load_sound("achievement.wav")
+    global music_loaded, current_track_index
+    current_track_index = current_track_index % len(music_tracks)
+    track = music_tracks[current_track_index]
+    path = os.path.join(ASSETS_DIR, track)
+    if not os.path.isfile(path) and track == "background.wav":
+        # try mp3 first
+        mp3 = os.path.join(ASSETS_DIR, "background.mp3")
+        if os.path.isfile(mp3):
+            path = mp3
+    try:
+        pygame.mixer.music.load(path)
+        pygame.mixer.music.set_volume(0.0 if muted else music_volume)
+        music_loaded = True
+        if music_enabled and not muted and not music_paused:
+            pygame.mixer.music.play(-1)
+    except Exception:
+        music_loaded = False
+
+def toggle_mute():
+    global muted
+    muted = not muted
+    try:
+        if muted:
+            pygame.mixer.music.set_volume(0.0)
+        else:
             pygame.mixer.music.set_volume(music_volume)
-            music_loaded = True
-            if music_enabled:
-                pygame.mixer.music.play(-1)
-            break
-        except Exception:
-            music_loaded = False
+    except Exception:
+        pass
+
+def next_track():
+    global current_track_index
+    current_track_index = (current_track_index + 1) % len(music_tracks)
+    restart_music()
+
+def prev_track():
+    global current_track_index
+    current_track_index = (current_track_index - 1) % len(music_tracks)
+    restart_music()
+
+def toggle_pause_music():
+    global music_paused
+    music_paused = not music_paused
+    try:
+        if music_paused:
+            pygame.mixer.music.pause()
+        else:
+            pygame.mixer.music.unpause()
+    except Exception:
+        pass
+
+def restart_music():
+    global music_loaded
+    if not PYGAME_AVAILABLE:
+        return
+    try:
+        pygame.mixer.music.stop()
+    except Exception:
+        pass
+    track = music_tracks[current_track_index]
+    path = os.path.join(ASSETS_DIR, track)
+    if not os.path.isfile(path) and track == "background.wav":
+        mp3 = os.path.join(ASSETS_DIR, "background.mp3")
+        if os.path.isfile(mp3):
+            path = mp3
+    try:
+        pygame.mixer.music.load(path)
+        pygame.mixer.music.set_volume(0.0 if muted else music_volume)
+        music_loaded = True
+        if music_enabled and not muted and not music_paused:
+            pygame.mixer.music.play(-1)
+    except Exception:
+        music_loaded = False
+
+def play_menu_nav():
+    play_sound(menu_nav_sound)
 
 def cleanup_audio():
     if not mixer_initialized:
@@ -248,7 +323,7 @@ def change_music_volume(delta):
     music_volume = max(0.0, min(1.0, music_volume + delta))
     if mixer_initialized and music_loaded:
         try:
-            pygame.mixer.music.set_volume(music_volume)
+            pygame.mixer.music.set_volume(0.0 if muted else music_volume)
         except Exception:
             pass
 
@@ -770,6 +845,34 @@ def draw_player_stats():
     glColor3f(*GRAY)
     draw_text_centered(60, "Backspace/Enter: back")
 
+def draw_audio_settings():
+    glColor3f(*NEON_CYAN)
+    draw_text_centered(560, "AUDIO SETTINGS", big=True)
+    values = [
+        str(int(music_volume * 100)) + "%",
+        str(int(sound_volume * 100)) + "%",
+        "ON" if not muted else "OFF (muted)",
+        "PAUSED" if music_paused else "PLAYING",
+        music_tracks[current_track_index],
+        "",
+    ]
+    y = 470
+    for i, item in enumerate(audio_items):
+        if i == audio_selected:
+            glColor3f(*NEON_YELLOW)
+            prefix = "> "
+        else:
+            glColor3f(*GRAY)
+            prefix = "  "
+        label = prefix + item
+        if i < len(values) and values[i] != "":
+            label = label + ":  " + values[i]
+        draw_text_centered(y, label)
+        y -= 38
+    glColor3f(*GRAY)
+    draw_text_centered(120, "Up/Down: select   Left/Right: change")
+    draw_text_centered(95, "Enter: toggle   Backspace: back")
+
 def draw_achievements():
     glColor3f(*NEON_CYAN)
     draw_text_centered(560, "ACHIEVEMENTS", big=True)
@@ -1215,6 +1318,14 @@ def on_game_over():
                 database.unlock_achievement(winner, "high_scorer")
             if players_mode == "1 Player" and difficulty == "Hard" and winner == PLAYER1_NAME:
                 database.unlock_achievement(winner, "ai_beater_hard")
+            # play sounds
+            if winner == PLAYER1_NAME:
+                play_sound(achievement_sound)
+            else:
+                if players_mode == "1 Player":
+                    play_sound(lose_sound)
+            if tournament_champion is not None:
+                pass
         except Exception:
             pass
         if in_tournament_match and tournament_champion is None:
@@ -1306,6 +1417,7 @@ def load_settings():
     global difficulty, WINNING_SCORE, music_volume, sound_volume
     global music_enabled, sound_enabled, players_mode
     global obstacles_enabled, powerups_enabled, current_theme
+    global current_track_index, muted, music_paused
     try:
         if os.path.isfile(SETTINGS_FILE):
             with open(SETTINGS_FILE, "r") as f:
@@ -1321,6 +1433,9 @@ def load_settings():
             powerups_enabled = bool(data.get("powerups_enabled", powerups_enabled))
             current_theme = data.get("theme", current_theme)
             apply_theme(current_theme)
+            current_track_index = int(data.get("music_track_index", current_track_index))
+            muted = bool(data.get("muted", muted))
+            music_paused = bool(data.get("music_paused", music_paused))
     except Exception:
         pass
 
@@ -1338,6 +1453,9 @@ def save_settings():
                 "theme": current_theme,
                 "obstacles_enabled": obstacles_enabled,
                 "powerups_enabled": powerups_enabled,
+                "music_track_index": current_track_index,
+                "muted": muted,
+                "music_paused": music_paused,
             }, f)
     except Exception:
         pass
@@ -1345,7 +1463,7 @@ def save_settings():
 def keyboard_down(key, x, y):
     global game_state, winner, menu_selected, settings_selected, pause_selected
     global PLAYER1_NAME, PLAYER2_NAME, name_entry_target, name_buffer
-    global WINNING_SCORE, players_mode, obstacles_enabled, powerups_enabled
+    global WINNING_SCORE, players_mode, obstacles_enabled, powerups_enabled, audio_selected
     if game_state == "name_entry":
         if key == b'\x1b':
             request_state_change("menu")
@@ -1417,7 +1535,7 @@ def keyboard_down(key, x, y):
         return
     lowered = key.lower()
     if key == b'\x08':
-        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements"):
+        if game_state in ("instructions", "settings", "history", "leaderboard", "player_stats", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings"):
             request_state_change("menu")
         elif game_state == "paused":
             request_state_change("menu")
@@ -1438,17 +1556,19 @@ def keyboard_down(key, x, y):
             elif menu_selected == 3:
                 request_state_change("settings")
             elif menu_selected == 4:
-                request_state_change("leaderboard")
+                request_state_change("audio_settings")
             elif menu_selected == 5:
+                request_state_change("leaderboard")
+            elif menu_selected == 6:
                 read_match_history_lines()
                 request_state_change("history")
-            elif menu_selected == 6:
-                request_state_change("player_stats")
             elif menu_selected == 7:
-                request_state_change("tournament_menu")
+                request_state_change("player_stats")
             elif menu_selected == 8:
-                request_state_change("achievements")
+                request_state_change("tournament_menu")
             elif menu_selected == 9:
+                request_state_change("achievements")
+            elif menu_selected == 10:
                 cleanup_audio()
                 sys.exit(0)
         elif game_state == "instructions":
@@ -1485,6 +1605,17 @@ def keyboard_down(key, x, y):
         elif game_state == "player_stats":
             request_state_change("menu")
         elif game_state == "achievements":
+            request_state_change("menu")
+        elif game_state == "audio_settings":
+            global audio_selected
+            if audio_selected == 2:
+                toggle_mute()
+            elif audio_selected == 3:
+                toggle_pause_music()
+            elif audio_selected == 5:
+                request_state_change("menu")
+            save_settings()
+        elif game_state == "audio_settings":
             request_state_change("menu")
         elif game_state == "tournament_menu":
             if key in (b'\r', b'\n'):
@@ -1548,12 +1679,14 @@ def keyboard_up(key, x, y):
 
 def special_down(key, x, y):
     global menu_selected, settings_selected, pause_selected, difficulty, WINNING_SCORE
-    global history_scroll, players_mode, obstacles_enabled, powerups_enabled, tournament_size
+    global history_scroll, players_mode, obstacles_enabled, powerups_enabled, tournament_size, audio_selected
     if game_state == "menu":
         if key == GLUT_KEY_UP:
             menu_selected = (menu_selected - 1) % len(menu_items)
+            play_menu_nav()
         elif key == GLUT_KEY_DOWN:
             menu_selected = (menu_selected + 1) % len(menu_items)
+            play_menu_nav()
     elif game_state == "settings":
         if key == GLUT_KEY_UP:
             settings_selected = (settings_selected - 1) % len(settings_items)
@@ -1619,6 +1752,26 @@ def special_down(key, x, y):
             history_scroll = max(0, history_scroll - 1)
         elif key == GLUT_KEY_DOWN:
             history_scroll += 1
+    elif game_state == "audio_settings":
+        global audio_selected
+        if key == GLUT_KEY_UP:
+            audio_selected = (audio_selected - 1) % len(audio_items)
+        elif key == GLUT_KEY_DOWN:
+            audio_selected = (audio_selected + 1) % len(audio_items)
+        elif key == GLUT_KEY_LEFT:
+            if audio_selected == 0:
+                change_music_volume(-0.1)
+            elif audio_selected == 1:
+                change_sound_volume(-0.1)
+            elif audio_selected == 4:
+                prev_track()
+        elif key == GLUT_KEY_RIGHT:
+            if audio_selected == 0:
+                change_music_volume(0.1)
+            elif audio_selected == 1:
+                change_sound_volume(0.1)
+            elif audio_selected == 4:
+                next_track()
     elif game_state == "tournament_menu":
         global tournament_size
         if key == GLUT_KEY_LEFT:
@@ -1645,7 +1798,7 @@ def display():
     glPushMatrix()
     if shake_timer > 0:
         glTranslatef(random.uniform(-shake_amp, shake_amp), random.uniform(-shake_amp, shake_amp), 0)
-    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements"):
+    if game_state in ("menu", "instructions", "settings", "history", "leaderboard", "player_stats", "name_entry", "tournament_menu", "tournament_register", "tournament_bracket", "tournament_result", "achievements", "audio_settings"):
         draw_stars()
     if game_state == "menu":
         draw_main_menu()
@@ -1669,6 +1822,8 @@ def display():
         draw_tournament_result()
     elif game_state == "achievements":
         draw_achievements()
+    elif game_state == "audio_settings":
+        draw_audio_settings()
     elif game_state == "name_entry":
         draw_name_entry()
     else:

@@ -1,6 +1,6 @@
 # Pong Championship
 
-A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, tournament mode, achievements, and multiple themes.
+A Python arcade Pong game built with PyOpenGL, GLUT, and Pygame (mixer), with SQLite score tracking, a professional web dashboard, AI opponent, tournament mode, achievements, themes, and advanced audio.
 
 ## Requirements
 
@@ -43,7 +43,7 @@ Open http://127.0.0.1:5000
 - Game: W/S move Player 1, Up/Down (or Page Up/Down) move Player 2
 - Pause: SPACE or P
 - Restart: R (from menu, paused, or game over)
-- Music: M toggle, +/- volume
+- Music: M toggle, +/- volume, N/P next/previous track (in audio settings)
 - Sound effects: Shift+S toggle, [ and ] volume
 - After each point: 3-2-1 countdown before play resumes
 - Power-ups may spawn on paddle hits (Fast/Slow ball)
@@ -51,6 +51,7 @@ Open http://127.0.0.1:5000
 - Themes selectable in Settings (Neon, Retro, Ice, Fire, Forest, Gold)
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
+- Audio Settings: Up/Down select, Left/Right change volume/track, Enter toggle
 - Match History / Leaderboard / Player Stats / Tournament / Achievements: Backspace/Enter back
 
 ## Project Structure
@@ -102,6 +103,13 @@ gameproject/
 
 - Unlocked automatically based on performance (first win, 5 wins, 10 wins, score 10, tournament champion, beat AI on Hard).
 - View them in-game via the Achievements menu or in the dashboard.
+
+## Audio
+
+- Multiple music tracks with next/previous controls.
+- Separate music and sound effects volume.
+- Mute/unmute and pause/play.
+- Settings persist across restarts.
 
 ## Notes
 
