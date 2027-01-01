@@ -598,8 +598,6 @@ def draw_main_menu():
         draw_text_centered(y, prefix + item)
         y -= 40
     glColor3f(*GRAY)
-    draw_text_centered(70, "Up/Down: navigate   Enter: select   Backspace: back")
-    draw_text_centered(45, "Esc: exit")
 
 def draw_instructions():
     glColor3f(*NEON_CYAN)
