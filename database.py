@@ -35,7 +35,10 @@ def initialize_database():
                 total_matches INTEGER NOT NULL DEFAULT 0,
                 total_wins INTEGER NOT NULL DEFAULT 0,
                 total_losses INTEGER NOT NULL DEFAULT 0,
-                highest_score INTEGER NOT NULL DEFAULT 0
+                highest_score INTEGER NOT NULL DEFAULT 0,
+                ai_wins INTEGER NOT NULL DEFAULT 0,
+                current_streak INTEGER NOT NULL DEFAULT 0,
+                longest_streak INTEGER NOT NULL DEFAULT 0
             )
         """)
         cur.execute("""
@@ -97,7 +100,7 @@ def _migrate(conn):
     def cols(table):
         cur.execute("PRAGMA table_info(" + table + ")")
         return [r[1] for r in cur.fetchall()]
-    expected_players = ["id", "player_name", "total_matches", "total_wins", "total_losses", "highest_score"]
+    expected_players = ["id", "player_name", "total_matches", "total_wins", "total_losses", "highest_score", "ai_wins", "current_streak", "longest_streak"]
     expected_scores = ["id", "player_name", "score", "opponent", "difficulty", "winning_score", "result", "match_date"]
     for col in expected_players:
         if col not in cols("players") and col != "id":
@@ -267,6 +270,9 @@ def get_player_statistics(player_name):
                 "losses": row["total_losses"] or 0,
                 "highest": row["highest_score"] or 0,
                 "win_pct": pct,
+                "ai_wins": row["ai_wins"] or 0,
+                "current_streak": row["current_streak"] or 0,
+                "longest_streak": row["longest_streak"] or 0,
             }
     except Exception:
         pass
@@ -292,6 +298,9 @@ def get_all_player_stats():
                 "losses": r["total_losses"] or 0,
                 "highest": r["highest_score"] or 0,
                 "win_pct": pct,
+                "ai_wins": r["ai_wins"] or 0,
+                "current_streak": r["current_streak"] or 0,
+                "longest_streak": r["longest_streak"] or 0,
             })
         return result
     except Exception:
@@ -356,6 +365,9 @@ def get_leaderboard(sort_by="wins", search="", limit=50):
                 "losses": r["total_losses"] or 0,
                 "highest": r["highest_score"] or 0,
                 "win_pct": pct,
+                "ai_wins": r["ai_wins"] or 0,
+                "current_streak": r["current_streak"] or 0,
+                "longest_streak": r["longest_streak"] or 0,
             })
         if sort_by == "win_pct":
             result.sort(key=lambda x: x["win_pct"], reverse=True)
@@ -614,3 +626,44 @@ def get_all_achievements():
         return [{"player": r["player_name"], "key": r["achievement_key"], "date": r["unlocked_date"]} for r in rows]
     except Exception:
         return []
+
+
+def update_player_progress(player_name, won, vs_ai=False):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM players WHERE player_name = ?", (player_name,))
+        row = cur.fetchone()
+        if row is None:
+            conn.close()
+            return
+        current = row["current_streak"] or 0
+        longest = row["longest_streak"] or 0
+        ai_wins = row["ai_wins"] or 0
+        if won:
+            current += 1
+            if current > longest:
+                longest = current
+            if vs_ai:
+                ai_wins += 1
+        else:
+            current = 0
+        cur.execute("UPDATE players SET current_streak=?, longest_streak=?, ai_wins=? WHERE player_name=?", (current, longest, ai_wins, player_name))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
+def get_achievement_count(player_name):
+    try:
+        initialize_database()
+        conn = _connect()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) AS c FROM achievements WHERE player_name = ?", (player_name,))
+        c = cur.fetchone()["c"]
+        conn.close()
+        return c
+    except Exception:
+        return 0

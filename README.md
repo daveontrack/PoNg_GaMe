@@ -43,12 +43,12 @@ Open http://127.0.0.1:5000
 - Game: W/S move Player 1, Up/Down (or Page Up/Down) move Player 2
 - Pause: SPACE or P
 - Restart: R (from menu, paused, or game over)
-- Music: M toggle, +/- volume, N/P next/previous track (in audio settings)
+- Music: M toggle, +/- volume, track switching in Audio
 - Sound effects: Shift+S toggle, [ and ] volume
 - After each point: 3-2-1 countdown before play resumes
 - Power-ups may spawn on paddle hits (Fast/Slow ball)
 - Obstacles (center wall) toggle in Settings
-- Themes selectable in Settings (Neon, Retro, Ice, Fire, Forest, Gold)
+- Themes selectable in Settings
 - Name entry: type name, Enter confirm, Backspace delete
 - Settings: Up/Down select, Left/Right change value, Enter toggle
 - Audio Settings: Up/Down select, Left/Right change volume/track, Enter toggle
@@ -71,7 +71,7 @@ gameproject/
 
 - SQLite file `pong_game.db` is created next to `database.py` on first run.
 - Tables: `scores`, `players`, `tournaments`, `tournament_players`, `tournament_matches`, `achievements`.
-- Each player has a unique ID, name, total matches, wins, losses, win percentage, and highest score.
+- Each player has a unique ID, name, total matches, wins, losses, win percentage, highest score, AI wins, and streaks.
 - Scores are saved automatically when a match ends. Duplicate saves are prevented.
 - Schema updates are applied safely without deleting existing records.
 - Missing or corrupted database is recreated automatically.
@@ -101,7 +101,9 @@ gameproject/
 
 ## Achievements
 
-- Unlocked automatically based on performance (first win, 5 wins, 10 wins, score 10, tournament champion, beat AI on Hard).
+- Unlocked automatically based on performance.
+- Includes: first win, 5 wins, 10 wins, score 10, perfect game, comeback, 3-win streak, AI master, tournament champion, unbeaten champion, veteran (50 matches), arcade legend (8 achievements).
+- Notifications appear in-game with animation.
 - View them in-game via the Achievements menu or in the dashboard.
 
 ## Audio

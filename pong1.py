@@ -132,6 +132,27 @@ countdown_timer = 0
 countdown_value = 0
 match_saved = False
 # Achievements
+p1_max_deficit = 0
+p2_max_deficit = 0
+achievement_queue = []
+achievement_notify_timer = 0
+achievement_notify_text = ""
+# Achievements
+ACHIEVEMENT_DESC = {
+    "first_win": "Win your first match.",
+    "five_wins": "Win 5 matches.",
+    "ten_wins": "Win 10 matches.",
+    "high_scorer": "Score 10 in a match.",
+    "tournament_champ": "Win a tournament.",
+    "ai_beater_hard": "Beat AI on Hard.",
+    "perfect_game": "Win without opponent scoring.",
+    "comeback": "Win after being 3 behind.",
+    "win_streak_3": "Win 3 in a row.",
+    "ai_master": "Win 10 vs AI.",
+    "unbeaten_champ": "Win tournament unbeaten.",
+    "veteran": "Complete 50 matches.",
+    "arcade_legend": "Unlock 8 achievements.",
+}
 ACHIEVEMENTS = {
     "first_win": "First Victory",
     "five_wins": "5 Wins",
@@ -139,6 +160,13 @@ ACHIEVEMENTS = {
     "high_scorer": "Score 10 in a Match",
     "tournament_champ": "Tournament Champion",
     "ai_beater_hard": "Beat AI on Hard",
+    "perfect_game": "Perfect Game",
+    "comeback": "Comeback Victory",
+    "win_streak_3": "Winning Streak",
+    "ai_master": "AI Master",
+    "unbeaten_champ": "Unbeaten Champion",
+    "veteran": "Veteran Player",
+    "arcade_legend": "Arcade Legend",
 }
 # Tournament
 tournament_id = None
@@ -461,6 +489,9 @@ def start_next_tournament_match():
             if DB_AVAILABLE and tournament_champion:
                 try:
                     database.unlock_achievement(tournament_champion, "tournament_champ")
+                    database.unlock_achievement(tournament_champion, "unbeaten_champ")
+                    achievement_queue.append(ACHIEVEMENTS["tournament_champ"])
+                    play_sound(achievement_sound)
                 except Exception:
                     pass
             if DB_AVAILABLE and tournament_id is not None:
@@ -514,9 +545,12 @@ def reset_game_variables():
     global countdown_timer, countdown_value, match_saved
     global powerup_active, powerup_type, powerup_x, powerup_y, powerup_timer
     global powerup_effect, powerup_effect_timer
+    global p1_max_deficit, p2_max_deficit
     countdown_timer = 0
     countdown_value = 0
     match_saved = False
+    p1_max_deficit = 0
+    p2_max_deficit = 0
     powerup_active = False
     powerup_type = ""
     powerup_timer = 0
@@ -880,21 +914,36 @@ def draw_achievements():
     for pname in (PLAYER1_NAME, PLAYER2_NAME):
         glColor3f(*NEON_YELLOW)
         draw_text(40, y, pname)
-        y -= 24
+        y -= 22
         if DB_AVAILABLE:
             try:
                 achs = database.get_player_achievements(pname)
+                pstats = database.get_player_statistics(pname)
             except Exception:
                 achs = []
+                pstats = None
         else:
             achs = []
-        keys = [a["key"] for a in achs]
+            pstats = None
+        amap = {a["key"]: a["date"] for a in achs}
         for k, v in ACHIEVEMENTS.items():
-            if k in keys:
+            if k in amap:
                 glColor3f(*NEON_GREEN)
+                status = "[X]"
             else:
                 glColor3f(*GRAY)
-            draw_text(60, y, ("[X] " if k in keys else "[ ] ") + v)
+                status = "[ ]"
+            draw_text(50, y, status + " " + v)
+            y -= 16
+            glColor3f(*GRAY)
+            draw_text(70, y, ACHIEVEMENT_DESC.get(k, ""))
+            y -= 14
+            if k in amap:
+                draw_text(70, y, "Unlocked: " + amap[k][:10])
+                y -= 16
+        if pstats:
+            glColor3f(*NEON_CYAN)
+            draw_text(50, y, "Progress: " + str(len(achs)) + "/" + str(len(ACHIEVEMENTS)) + "  Streak: " + str(pstats["current_streak"]) + "  Best: " + str(pstats["longest_streak"]))
             y -= 20
         y -= 10
     glColor3f(*GRAY)
@@ -1088,6 +1137,8 @@ def update(value):
     global countdown_timer, countdown_value
     global powerup_active, powerup_type, powerup_x, powerup_y, powerup_timer
     global powerup_effect, powerup_effect_timer
+    global p1_max_deficit, p2_max_deficit
+    global achievement_notify_timer, achievement_notify_text
     global transition_state, transition_alpha, pending_state
     global anim_time, shake_timer
     global ball_trail
@@ -1119,6 +1170,20 @@ def update(value):
             alive.append(p)
     particles[:] = alive
 
+    # track comeback deficits
+    d1 = player2_score - player1_score
+    if d1 > p1_max_deficit:
+        p1_max_deficit = d1
+    d2 = player1_score - player2_score
+    if d2 > p2_max_deficit:
+        p2_max_deficit = d2
+    # achievement notification timer
+    global achievement_queue
+    if achievement_notify_timer <= 0 and achievement_queue:
+        achievement_notify_text = achievement_queue.pop(0)
+        achievement_notify_timer = 180
+    if achievement_notify_timer > 0:
+        achievement_notify_timer -= 1
     if game_state == "countdown":
         global countdown_timer, countdown_value
         countdown_timer -= 1
@@ -1302,32 +1367,90 @@ def on_game_over():
     update_high_score()
     if not match_saved and DB_AVAILABLE:
         match_saved = True
-        # Achievements
+        vs_ai = (players_mode == "1 Player")
         try:
+            # update progress for both players
+            database.update_player_progress(PLAYER1_NAME, winner == PLAYER1_NAME, vs_ai and (PLAYER1_NAME == winner))
+            database.update_player_progress(PLAYER2_NAME, winner == PLAYER2_NAME, vs_ai and (PLAYER2_NAME == winner))
+            # achievements
+            unlocked = []
             wstats = database.get_player_statistics(winner)
+            lstats = database.get_player_statistics(PLAYER1_NAME if winner == PLAYER2_NAME else PLAYER2_NAME)
+            loser = PLAYER2_NAME if winner == PLAYER1_NAME else PLAYER1_NAME
+            loser_score = player2_score if winner == PLAYER1_NAME else player1_score
+            winner_score = player1_score if winner == PLAYER1_NAME else player2_score
             if wstats:
                 if wstats["wins"] >= 1:
-                    database.unlock_achievement(winner, "first_win")
+                    if database.unlock_achievement(winner, "first_win"):
+                        unlocked.append("first_win")
                 if wstats["wins"] >= 5:
-                    database.unlock_achievement(winner, "five_wins")
+                    if database.unlock_achievement(winner, "five_wins"):
+                        unlocked.append("five_wins")
                 if wstats["wins"] >= 10:
-                    database.unlock_achievement(winner, "ten_wins")
-            if winner == PLAYER1_NAME and player1_score >= 10:
-                database.unlock_achievement(winner, "high_scorer")
-            if winner == PLAYER2_NAME and player2_score >= 10:
-                database.unlock_achievement(winner, "high_scorer")
-            if players_mode == "1 Player" and difficulty == "Hard" and winner == PLAYER1_NAME:
-                database.unlock_achievement(winner, "ai_beater_hard")
-            # play sounds
-            if winner == PLAYER1_NAME:
+                    if database.unlock_achievement(winner, "ten_wins"):
+                        unlocked.append("ten_wins")
+                if winner_score >= 10:
+                    if database.unlock_achievement(winner, "high_scorer"):
+                        unlocked.append("high_scorer")
+                if loser_score == 0:
+                    if database.unlock_achievement(winner, "perfect_game"):
+                        unlocked.append("perfect_game")
+                # comeback: winner was behind by >=3 at some point
+                deficit = p1_max_deficit if winner == PLAYER1_NAME else p2_max_deficit
+                if deficit >= 3:
+                    if database.unlock_achievement(winner, "comeback"):
+                        unlocked.append("comeback")
+                # winning streak
+                if wstats["current_streak"] >= 3:
+                    if database.unlock_achievement(winner, "win_streak_3"):
+                        unlocked.append("win_streak_3")
+                # ai master
+                if vs_ai and wstats["ai_wins"] >= 10:
+                    if database.unlock_achievement(winner, "ai_master"):
+                        unlocked.append("ai_master")
+                if players_mode == "1 Player" and difficulty == "Hard" and winner == PLAYER1_NAME:
+                    if database.unlock_achievement(winner, "ai_beater_hard"):
+                        unlocked.append("ai_beater_hard")
+                # veteran
+                if wstats["matches"] >= 50:
+                    if database.unlock_achievement(winner, "veteran"):
+                        unlocked.append("veteran")
+            # tournament
+            if in_tournament_match and tournament_champion is None:
+                pass
+            # arcade legend: unlock 8 achievements
+            if wstats:
+                cnt = database.get_achievement_count(winner)
+                if cnt >= 8:
+                    if database.unlock_achievement(winner, "arcade_legend"):
+                        unlocked.append("arcade_legend")
+            # play sounds + queue notifications
+            if unlocked:
                 play_sound(achievement_sound)
+                for k in unlocked:
+                    achievement_queue.append(ACHIEVEMENTS.get(k, k))
+            if winner == PLAYER1_NAME:
+                pass
             else:
                 if players_mode == "1 Player":
                     play_sound(lose_sound)
-            if tournament_champion is not None:
-                pass
         except Exception:
             pass
+        if in_tournament_match and tournament_current_match is not None:
+            in_tournament_match = False
+            mid = tournament_current_match["id"] if isinstance(tournament_current_match, dict) else None
+            w = winner
+            s1 = player1_score
+            s2 = player2_score
+            if DB_AVAILABLE and mid is not None:
+                try:
+                    database.record_tournament_match(mid, w, s1, s2)
+                except Exception:
+                    pass
+            tournament_current_match = None
+            # unbeaten champion if tournament completed without loss (champion always unbeaten)
+            # check round completion
+            request_state_change("tournament_bracket")
         if in_tournament_match and tournament_champion is None:
             pass
         diff = difficulty
@@ -1840,6 +1963,26 @@ def display():
             draw_text_centered(300, str(countdown_value), big=True)
         elif game_state == "gameover":
             draw_gameover_overlay()
+    # achievement notification
+    if achievement_notify_timer > 0:
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        # slide in
+        t = achievement_notify_timer
+        yoff = 0
+        if t > 150:
+            yoff = (180 - t) * 2
+        elif t < 30:
+            yoff = (30 - t) * 2
+        else:
+            yoff = 0
+        glColor4f(0.1, 0.1, 0.18, 0.9)
+        draw_rectangle(WIDTH/2 - 220, HEIGHT - 90 - yoff, 440, 60)
+        glColor4f(1.0, 0.85, 0.2, 1.0)
+        draw_text(WIDTH/2 - 210, HEIGHT - 60 - yoff, "Achievement Unlocked!")
+        glColor4f(1.0, 1.0, 1.0, 1.0)
+        draw_text(WIDTH/2 - 210, HEIGHT - 80 - yoff, achievement_notify_text[:40])
+        glDisable(GL_BLEND)
     if transition_state != "none":
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
