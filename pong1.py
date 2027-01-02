@@ -128,6 +128,10 @@ ball_trail = []
 particles = []
 shake_timer = 0
 shake_amp = 0
+hit_flash_timer = 0
+hit_flash_x = 0.0
+hit_flash_y = 0.0
+hit_flash_color = (1.0, 1.0, 1.0)
 countdown_timer = 0
 countdown_value = 0
 match_saved = False
@@ -610,6 +614,13 @@ def start_game_from_menu():
     name_buffer = PLAYER1_NAME if False else ""
     name_buffer = ""
     request_state_change("name_entry")
+
+def spawn_hit_flash(x, y, color):
+    global hit_flash_timer, hit_flash_x, hit_flash_y, hit_flash_color
+    hit_flash_x = x
+    hit_flash_y = y
+    hit_flash_color = color
+    hit_flash_timer = 24
 
 def spawn_particles(x, y, color, count=14):
     for _ in range(count):
@@ -1201,6 +1212,20 @@ def draw_game_scene():
         a = max(0.0, p["life"])
         glColor4f(p["color"][0], p["color"][1], p["color"][2], a)
         draw_rectangle(p["x"] - 2, p["y"] - 2, 4, 4)
+    # hit flash ring
+    if hit_flash_timer > 0:
+        progress = 1.0 - (hit_flash_timer / 24.0)
+        radius = 6 + progress * 36
+        alpha = (1.0 - progress) * 0.9
+        glColor4f(hit_flash_color[0], hit_flash_color[1], hit_flash_color[2], alpha)
+        # draw ring as points circle
+        glPointSize(3)
+        glBegin(GL_POINTS)
+        for i in range(24):
+            ang = (i / 24.0) * math.pi * 2
+            glVertex2f(hit_flash_x + math.cos(ang) * radius, hit_flash_y + math.sin(ang) * radius)
+        glEnd()
+        glPointSize(1)
     glDisable(GL_BLEND)
     glColor3f(0.1, 0.1, 0.18)
     draw_rectangle(0, HEIGHT - 70, WIDTH, 70)
@@ -1295,6 +1320,9 @@ def update(value):
     anim_time += 1
     if shake_timer > 0:
         shake_timer -= 1
+    global hit_flash_timer
+    if hit_flash_timer > 0:
+        hit_flash_timer -= 1
     if transition_state == "out":
         transition_alpha += TRANSITION_SPEED
         if transition_alpha >= 1.0:
@@ -1425,6 +1453,7 @@ def update(value):
                     ball_x = cx + radius + 10
                 play_obstacle_sound()
                 spawn_particles(ball_x, ball_y, NEON_YELLOW, 8)
+                spawn_hit_flash(ball_x, ball_y, NEON_YELLOW)
     # Power-up update
     if powerup_active:
         powerup_timer -= 1
@@ -1483,6 +1512,7 @@ def update(value):
         ball_dy = difference * 3
         play_hit_sound()
         spawn_particles(ball_x, ball_y, NEON_GREEN, 12)
+        spawn_hit_flash(ball_x, ball_y, NEON_GREEN)
         if (not classic_mode) and powerups_enabled and not powerup_active:
             if random.random() < powerup_spawn_freq:
                 spawn_powerup(ball_x, ball_y)
@@ -1496,6 +1526,7 @@ def update(value):
         ball_dy = difference * 3
         play_hit_sound()
         spawn_particles(ball_x, ball_y, NEON_MAGENTA, 12)
+        spawn_hit_flash(ball_x, ball_y, NEON_MAGENTA)
         if (not classic_mode) and powerups_enabled and not powerup_active:
             if random.random() < powerup_spawn_freq:
                 spawn_powerup(ball_x, ball_y)

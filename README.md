@@ -1,12 +1,18 @@
 # 🏓 Pong Championship
 
-A modern arcade Pong game built with **Python**, **PyOpenGL**, **GLUT**, and **Pygame**.  
+A modern arcade Pong game built with **Python**, **PyOpenGL**, **GLUT**, and **Pygame**.
 It includes AI, tournaments, achievements, power-ups, replays, audio, SQLite stats, and a web dashboard.
 
 ![Python](https://img.shields.io/badge/Python-3.x-blue)
 ![OpenGL](https://img.shields.io/badge/OpenGL-GLUT-green)
 ![Pygame](https://img.shields.io/badge/Pygame-mixer-orange)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
+
+---
+
+## 📸 Screenshot
+
+![Pong Championship gameplay](assets/screenshot.png)
 
 ---
 
@@ -90,8 +96,7 @@ gameproject/
 ├── pong1.py          # Main game
 ├── database.py       # SQLite layer
 ├── db_viewer.py      # Flask dashboard
-├── assets/           # Audio files
-├── docs/             # Lecture documents
+├── assets/           # Audio files and screenshot
 ├── README.md
 └── venv/
 ```
@@ -170,11 +175,16 @@ Settings control: enable/disable, spawn rate, duration, and Classic Mode.
 
 ## 🎬 In-Game Animations
 
-- Ball trail
-- Paddle-hit particles
+- Ball trail with fading opacity
+- Paddle-hit particles and expanding hit-flash ring
 - Screen shake on win
 - Confetti on victory
 - Animated countdown and game-over screens
+- Achievement notification slide-in
+- Starfield background and fade transitions
+- Floating power-ups and paddle size effects
+
+---
 
 ## 📝 Notes
 
@@ -186,4 +196,3 @@ Settings control: enable/disable, spawn rate, duration, and Classic Mode.
 ## 📄 License
 
 MIT License. See `LICENSE` file if present.
-"
